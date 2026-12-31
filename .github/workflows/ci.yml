@@ -97,3 +97,13 @@ jobs:
 
     - name: Build the Blazouter
       run: dotnet build ${{ matrix.solution }} -c ${{ matrix.configuration }} -p:UseSharedCompilation=false --no-restore /nowarn:CS0067,CS0108,CS0109,CS0114,CS0169,CS0414,CS0618,CS0649,CS8632,CA1416,NU5104,NETSDK1138,SYSLIB0003
+
+    # Blazouter.Hybrid can only be packed here, so this is where all packages of a release come from
+    - name: Upload the packages
+      uses: actions/upload-artifact@v6
+      with:
+        name: packages
+        if-no-files-found: error
+        path: |
+          src/*/bin/${{ matrix.configuration }}/*.nupkg
+          src/*/bin/${{ matrix.configuration }}/*.snupkg

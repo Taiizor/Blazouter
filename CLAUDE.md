@@ -10,13 +10,13 @@ Blazouter is a React Router-like routing library for Blazor applications. It pro
 
 ```bash
 # Restore dependencies
-dotnet restore Blazouter.sln
+dotnet restore Blazouter.slnx
 
 # Build entire solution
-dotnet build Blazouter.sln
+dotnet build Blazouter.slnx
 
 # Build in Release mode (as CI does)
-dotnet build Blazouter.sln -c Release -p:UseSharedCompilation=false --no-restore
+dotnet build Blazouter.slnx -c Release -p:UseSharedCompilation=false --no-restore
 
 # Build a specific project
 dotnet build src/Blazouter/Blazouter.csproj
@@ -27,15 +27,21 @@ dotnet run --project samples/Blazouter.WebAssembly.Sample/Blazouter.WebAssembly.
 dotnet run --project samples/Blazouter.Web.Sample/Blazouter.Web.Sample/Blazouter.Web.Sample.csproj
 ```
 
-There are no tests in this repository. CI only runs `dotnet build` in Release mode on Windows.
+Run the tests with:
+
+```bash
+dotnet test tests/Blazouter.Tests/Blazouter.Tests.csproj
+```
+
+The tests use xUnit v3 and bUnit and need the .NET 10 runtime. CI runs them on Linux and builds the whole solution in Release mode on Windows. `Blazouter.Hybrid` needs the MAUI workload, so it cannot be built on a plain Linux machine.
 
 ## SDK & Framework Requirements
 
-- `global.json` pins to .NET SDK 11.0.x (preview, with rollForward: latestMajor)
+- `global.json` pins to .NET SDK 11.0.x (with rollForward: latestMajor)
 - Core library (`Blazouter`) multi-targets: net6.0, net7.0, net8.0, net9.0, net10.0
 - `Blazouter.Server` and `Blazouter.Web` target: net8.0, net9.0, net10.0
 - `Blazouter.WebAssembly` targets: net6.0, net7.0, net8.0, net9.0, net10.0
-- `Blazouter.Hybrid` targets: net9.0 and net10.0 (iOS, Android, macOS, Windows via MAUI)
+- `Blazouter.Hybrid` targets: net10.0 (iOS, Android, macOS, Windows via MAUI)
 - All projects use `LangVersion=preview` and `Nullable=enable`
 
 ## Architecture
@@ -48,7 +54,9 @@ src/
 ├── Blazouter.Server/       # Server extension: AddBlazouterSupport() for MapRazorComponents
 ├── Blazouter.WebAssembly/  # WebAssembly extension (thin wrapper)
 ├── Blazouter.Hybrid/       # MAUI extension: AddBlazouterSupport() for MauiAppBuilder
-└── Blazouter.Web/          # DEPRECATED - use Server + WebAssembly instead
+├── Blazouter.Web/          # DEPRECATED - use Server + WebAssembly instead
+├── Directory.Build.props   # Shared settings and the version of all packages
+└── Directory.Build.targets # Shared package contents
 ```
 
 Platform packages (Server, WebAssembly, Hybrid, Web) are thin wrappers that reference the core `Blazouter` project. All meaningful routing logic is in the core package.
@@ -56,13 +64,14 @@ Platform packages (Server, WebAssembly, Hybrid, Web) are thin wrappers that refe
 ### Core Library Organization (`src/Blazouter/`)
 
 - **Components/**: `Router.razor`, `RouterOutlet.razor`, `RouterLink.razor` - the Blazor components users place in their markup. Each has a `.razor.cs` code-behind.
-- **Services/**: `RouterStateService` (singleton, global state), `RouterNavigationService` (scoped, per-circuit navigation), `RouteMatcherService` (route matching), `CachedRouteMatcherService` (decorator with LRU cache), `RouteCacheService`, `RouteAttributeDiscoveryService`
+- **Services/**: `RouterStateService` (scoped, state of one user), `RouterNavigationService` (scoped, per-circuit navigation), `RouteMatcherService` (route matching), `CachedRouteMatcherService` (decorator with LRU cache), `RouteCacheService`, `RouteAttributeDiscoveryService`
 - **Interfaces/**: `IRouteGuard`, `IRouteMiddleware`, `IRouteMatcherService`, `IRouterErrorHandler`, `IRouteCacheService`
 - **Models/**: `RouteConfig`, `RouteMatch`, `CacheOptions`, `CacheStatistics`, `RouterErrorContext`, `RouterErrorInfo`, `RouteMiddlewareContext`
 - **Attributes/**: 10 attribute types for declarative routing (`[Route]`, `[RouteGuard]`, `[RouteTitle]`, `[RouteTransition]`, `[RouteMiddleware]`, `[RouteLayout]`, `[RouteData]`, `[RouteExact]`, `[RouteRedirect]`, `[RouteCache]`)
 - **Enums/**: `RouteTransition` (15 transition types), `RouterErrorType`
 - **Extensions/**: `ServiceCollectionExtensions` (DI registration: `AddBlazouter()`, `AddBlazouterInterop()`, `AddBlazouterErrorHandler<T>()`), plus extensions for query strings, navigation, transitions, and cache
 - **Interops/**: JS interop wrappers - `NavigationInterop`, `DocumentInterop`, `StorageInterop`, `ViewportInterop`, `ClipboardInterop`
+- **Internal/**: Helpers that are not part of the public API: paths, constraints, query parsing, route table comparison, parameter binding
 - **Utilities/**: `QueryStringBuilder` - fluent API for query string construction
 - **wwwroot/**: CSS (`blazouter.css`, `blazouter.min.css`) and compiled JS modules from TypeScript
 
@@ -70,18 +79,18 @@ Platform packages (Server, WebAssembly, Hybrid, Web) are thin wrappers that refe
 
 ```csharp
 // Core services
-services.AddBlazouter();           // RouterStateService (singleton), RouterNavigationService (scoped), cached route matcher (singleton)
+services.AddBlazouter();           // RouterStateService, RouterNavigationService, cache and cached route matcher (all scoped)
 services.AddBlazouterInterop();    // Optional JS interop services (all scoped)
 services.AddBlazouterErrorHandler<T>(); // Optional custom error handler (scoped)
 ```
 
 ### InternalsVisibleTo
 
-The core `Blazouter` project exposes internals to `Blazouter.Web`, `Blazouter.Hybrid`, `Blazouter.Server`, and `Blazouter.WebAssembly`.
+The core `Blazouter` project exposes internals to `Blazouter.Tests`, `Blazouter.Web`, `Blazouter.Hybrid`, `Blazouter.Server`, and `Blazouter.WebAssembly`.
 
 ## Versioning
 
-All packages share the same version, currently `1.0.13`. Version is set in each `.csproj` `<Version>` property. When bumping versions, update all 5 project files (`Blazouter`, `Blazouter.Server`, `Blazouter.WebAssembly`, `Blazouter.Hybrid`, `Blazouter.Web`).
+All packages share the same version, currently `1.0.14`. It is set once, in `src/Directory.Build.props`.
 
 ## Code Style
 
@@ -102,5 +111,9 @@ The CI build suppresses: `CS0067, CS0108, CS0109, CS0114, CS0169, CS0414, CS0618
 
 - `Blazouter.Web` is deprecated; Blazor Web Apps should use `Blazouter.Server` + `Blazouter.WebAssembly`
 - Route matching uses a decorator pattern: `CachedRouteMatcherService` wraps `RouteMatcherService` with LRU caching
-- `RouterStateService` is singleton (shared state), `RouterNavigationService` is scoped (per-circuit in Server mode)
+- All services that hold routes or route state are scoped (per circuit in Server mode). They must never become singletons: users would see each other's parameters and pages
+- Guards and middleware of all matched levels run, from the outermost to the innermost route. A guard that throws or cannot be created blocks the page
+- `Router` identifies each navigation by a number. After every `await`, a navigation that has been superseded must stop without changing anything
+- `Router` navigates on `LocationChanged` and when its routes change, not on every render of its parent
+- `Router` enables navigation interception, so `RouterLink` is a plain anchor without a click handler
 - The Router component auto-filters both middleware data and route data parameters to match only what the target component declares

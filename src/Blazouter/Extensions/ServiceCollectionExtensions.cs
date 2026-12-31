@@ -4,6 +4,7 @@ using Blazouter.Interops;
 using Blazouter.Models;
 using Blazouter.Services;
 using Microsoft.Extensions.DependencyInjection;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Blazouter.Extensions
 {
@@ -29,19 +30,21 @@ namespace Blazouter.Extensions
         /// </para>
         /// <list type="bullet">
         /// <item>
-        /// <description><see cref="RouterStateService"/> as a singleton - Manages global router state.</description>
+        /// <description><see cref="RouterStateService"/> as scoped - Manages the router state of one user.</description>
         /// </item>
         /// <item>
         /// <description><see cref="RouterNavigationService"/> as scoped - Provides programmatic navigation per request/circuit.</description>
         /// </item>
         /// <item>
-        /// <description><see cref="IRouteMatcherService"/> as a singleton - Provides route matching logic.</description>
+        /// <description><see cref="IRouteMatcherService"/> as scoped - Provides route matching logic.</description>
+        /// </item>
+        /// <item>
+        /// <description><see cref="IRouteCacheService"/> as scoped - Caches route matches and lazily loaded component types.</description>
         /// </item>
         /// </list>
         /// <para>
-        /// The singleton services ensure consistent route matching and state management across the application.
-        /// The scoped navigation service ensures proper isolation in server-side scenarios where multiple
-        /// users may be using the application simultaneously.
+        /// Scoped services isolate the users of a server-side application from each other: route parameters and query
+        /// values of one user must never reach another one. Singleton services can therefore not depend on them.
         /// </para>
         /// </remarks>
         /// <example>
@@ -59,15 +62,7 @@ namespace Blazouter.Extensions
         /// </example>
         public static IServiceCollection AddBlazouter(this IServiceCollection services)
         {
-            services.AddSingleton<RouterStateService>();
-            services.AddScoped<RouterNavigationService>();
-
-            // Add caching with default options
-            services.AddSingleton(new CacheOptions());
-            services.AddSingleton<IRouteCacheService, RouteCacheService>();
-            services.AddSingleton<IRouteMatcherService, CachedRouteMatcherService>();
-
-            return services;
+            return services.AddBlazouter(_ => { });
         }
 
         /// <summary>
@@ -132,7 +127,7 @@ namespace Blazouter.Extensions
         /// <seealso cref="IRouterErrorHandler"/>
         /// <seealso cref="RouterErrorContext"/>
         /// <seealso cref="DefaultRouterErrorHandler"/>
-        public static IServiceCollection AddBlazouterErrorHandler<THandler>(this IServiceCollection services) where THandler : class, IRouterErrorHandler
+        public static IServiceCollection AddBlazouterErrorHandler<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>(this IServiceCollection services) where THandler : class, IRouterErrorHandler
         {
             services.AddScoped<IRouterErrorHandler, THandler>();
 
@@ -193,13 +188,13 @@ namespace Blazouter.Extensions
             CacheOptions options = new();
             configureOptions?.Invoke(options);
 
-            services.AddSingleton<RouterStateService>();
+            // Scoped, not singleton: in Blazor Server a singleton would be shared by all users
+            services.AddScoped<RouterStateService>();
             services.AddScoped<RouterNavigationService>();
 
-            // Add caching with custom options
             services.AddSingleton(options);
-            services.AddSingleton<IRouteCacheService, RouteCacheService>();
-            services.AddSingleton<IRouteMatcherService, CachedRouteMatcherService>();
+            services.AddScoped<IRouteCacheService, RouteCacheService>();
+            services.AddScoped<IRouteMatcherService, CachedRouteMatcherService>();
 
             return services;
         }

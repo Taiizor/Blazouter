@@ -249,9 +249,9 @@ private async Task OnBackButtonPressed()
 {
     // Handle Android back button
     #if ANDROID
-    if (CanGoBack())
+    if (await NavService.CanGoBackAsync()) // Requires AddBlazouterInterop()
     {
-        NavService.NavigateTo(-1);
+        await NavService.GoBackAsync();
     }
     else
     {
@@ -321,9 +321,9 @@ private void GoToDetail(int itemId)
 }
 
 // Go back
-private void GoBack()
+private async Task GoBackAsync()
 {
-    NavService.NavigateTo(-1);
+    await NavService.GoBackAsync(); // Requires AddBlazouterInterop()
 }
 
 // Navigate with query parameters

@@ -7,8 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ⚠️ Breaking Changes
+
+-   **Services are isolated per user**: `RouterStateService`, `IRouteCacheService` and `IRouteMatcherService` are now registered as scoped instead of singleton services
+    -   Singleton services can no longer inject them; make those services scoped as well
+    -   Cache statistics describe the current user instead of the whole server
+    -   In .NET MAUI, native code outside of the web view does not get the instance that the web view uses
+-   **Guards of parent routes protect their children**: Previously, only the guards of the innermost matched route were executed. Move a login page out of a route whose guard redirects to it
+-   **Middleware of parent routes runs for their children** as well, from the outermost to the innermost route
+-   **Guards and middleware that cannot be created cause an error** instead of being skipped. For guards this means that the page is not opened. Register types with constructor parameters in dependency injection
+-   **Guards and middleware run once per navigation** instead of on every render of the parent component. Call `Router.RefreshAsync()` to run them again, for example after signing out
+-   **Paths are relative to the base path of the application**: Applications hosted in a subdirectory must not repeat it in their routes
+-   **Links use client-side navigation**: The router now enables navigation interception, like the router of Blazor itself
+    -   Plain `<a>` elements are handled by the router as well; links that match no route are loaded from the server
+    -   `HeadOutlet` needs the same render mode as the router for page titles to change
+    -   `RouterLink` no longer has a click handler; `PreventDefault="false"` still loads the page from the server
+-   **Default error UI**: Exception messages are only shown with `ShowErrorDetails="true"`
+-   **`RouterLink` active state**: `/user` is no longer active for `/users`, and `/` is only active on the home page
+-   **Redirects replace the current history entry**, so the back button no longer runs into them again
+-   **`Title` is applied**: The `Title` of a route now sets the page title. A `<PageTitle>` on the page itself takes precedence
+
 ### Added
 
+-   `Router.RefreshAsync()` to check the guards of the current page again
+-   `Router.BindRouteParameters` to pass URL parameters to component parameters of the same name
+-   `Router.ShowErrorDetails` to show exception messages during development
+-   Typed route parameters such as `:id:int` (int, long, guid, bool, double, decimal, datetime)
+-   Catch-all routes such as `/docs/*`, with the rest of the path in the parameter `*`
+-   Redirect targets with parameters, such as `/members/:id` to `/users/:id`
+-   `RouteMatch.QueryValues` and `RouterStateService.GetQueryValues()` for repeated query parameters
+-   `RouteMiddlewareContext.CancellationToken`, which is cancelled when the user navigates elsewhere
+-   `aria-current="page"` on links to the current page
+-   A cascading `RouteMatch` for the components of every routing level
+-   Detection of redirect loops
+-   Support for `prefers-reduced-motion`
+-   Automated tests, which run on every pull request
 -   **WASM Assembly Lazy Loading**: Support for lazy-loading Razor Class Library (RCL) assemblies in Blazor WebAssembly
     -   `OnNavigateAsync` parameter on Router component for intercepting navigation and loading assemblies on demand
     -   `AdditionalAssemblies` parameter on Router component for registering dynamically loaded assemblies for route discovery
@@ -16,6 +49,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     -   Cancellation support for in-flight `OnNavigateAsync` callbacks when rapid navigation occurs
     -   Path-based guard preventing redundant `OnNavigateAsync` invocations during render cycles
     -   New `Blazouter.LazyModule.Sample` project demonstrating lazy-loaded RCL assembly usage
+
+### Fixed
+
+-   Users of a Blazor Server application could see the route parameters of other users
+-   A lazy component could be displayed for another route with the same relative path
+-   A `RouterOutlet` inside of a child component rendered that component endlessly
+-   A slow navigation could replace the page of a newer one
+-   A route that failed while `OnError` was handled was navigated to in an endless loop
+-   Every link click in a Blazor Web App fetched the whole page from the server, twice
+-   Redirects during prerendering displayed an error instead of redirecting
+-   Middleware data did not reach child routes, and was still passed to pages opened afterwards
+-   Route data without a matching parameter caused an exception in `RouterOutlet`, and data for a `[CascadingParameter]` in `Router`
+-   Routes nested deeper than two levels, wildcards and redirects of child routes did not match
+-   Lazy children of lazy parents were not loaded
+-   Routes with non-ASCII characters did not match
+-   Query values containing `=` or `?` were truncated, `+` was not decoded, and parameters without a value were ignored
+-   Links could not be opened in a new tab with Ctrl+click
+-   `GetScrollPositionAsync()`, `GetViewportSizeAsync()` and `GetScreenSizeAsync()` always threw an exception
+-   The transition of the previous page was applied to pages without a transition
+-   Cached matches were used after the routes had changed
+-   Attribute routes were matched in arbitrary order, so `/users/:id` could hide `/users/new`
+-   Inherited `[RouteData]` attributes with the same key caused an exception
+-   Errors were not logged without a custom error handler
+-   The not found content flashed while the first navigation was still running
+-   Trimming and AOT warnings of the library
+
+### Changed
+
+-   The route cache evicts entries in constant time
+-   Updated the ASP.NET Core packages, which fixes a known vulnerability in `Microsoft.Extensions.Validation`
+-   The shared settings and the version of all packages are defined in `src/Directory.Build.props`
+
+### Deprecated
+
+-   `RouterNavigationService.GoBack()`, which never went back in the browser history. Use `GoBackAsync()` instead
 
 ## [1.0.13] - 2025-12-23
 

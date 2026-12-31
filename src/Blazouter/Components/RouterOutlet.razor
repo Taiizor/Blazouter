@@ -2,10 +2,13 @@
 
 @implements IDisposable
 
-@if (_childMatch != null && _childComponentType != null)
+@if (_childMatch?.ComponentType != null)
 {
 	<div class="blazouter-outlet @_transitionClass" @key="_componentKey">
-		<DynamicComponent Type="_childComponentType" Parameters="@_componentParameters" />
+		@* An outlet inside of the child component renders the next level *@
+		<CascadingValue Value="_childMatch">
+			@RenderComponent
+		</CascadingValue>
 	</div>
 }
 else if (DefaultContent != null)

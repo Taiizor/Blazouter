@@ -3,10 +3,14 @@ using Blazouter.Enums;
 using Blazouter.Extensions;
 using Blazouter.Handlers;
 using Blazouter.Interfaces;
+using Blazouter.Internal;
 using Blazouter.Models;
 using Blazouter.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
@@ -210,6 +214,7 @@ namespace Blazouter.Components
         /// </code>
         /// </example>
         [Parameter]
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
         public Type? DefaultLayout { get; set; } = typeof(BlankLayout);
 
         /// <summary>
@@ -392,803 +397,802 @@ namespace Blazouter.Components
         public IEnumerable<Assembly>? AdditionalAssemblies { get; set; }
 
         /// <summary>
-        /// The current matched route
+        /// Gets or sets a value indicating whether URL parameters are passed to the component parameters of the same name.
         /// </summary>
+        /// <value>
+        /// true to bind URL parameters; false (default) to only make them available through <see cref="RouterStateService"/>.
+        /// </value>
+        /// <remarks>
+        /// <para>
+        /// Values are converted to the type of the property. Supported types are string, int, long, Guid, bool, double,
+        /// decimal, DateTime, enums and their nullable versions. A value that cannot be converted is not passed; use a
+        /// typed parameter such as ":id:int" to reject such URLs altogether.
+        /// </para>
+        /// <para>
+        /// Route data and middleware data of the same name take precedence over the URL.
+        /// </para>
+        /// </remarks>
+        /// <example>
+        /// <code>
+        /// &lt;Router Routes="@_routes" BindRouteParameters="true" /&gt;
+        ///
+        /// // Route: "/users/:id:int"
+        /// [Parameter] public int Id { get; set; }
+        /// </code>
+        /// </example>
+        [Parameter]
+        public bool BindRouteParameters { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the default error UI shows the exception message and the URL.
+        /// </summary>
+        /// <value>
+        /// true to show the details; false (default) to show a general message.
+        /// </value>
+        /// <remarks>
+        /// Exception messages can reveal internals of the application, so enable this during development only. Errors are
+        /// always logged, and <see cref="ErrorContent"/> always receives all details.
+        /// </remarks>
+        [Parameter]
+        public bool ShowErrorDetails { get; set; }
+
+        /// <summary>
+        /// The number of consecutive redirects after which the router assumes a redirect loop
+        /// </summary>
+        private const int MaxRedirects = 10;
+
+        // What is currently displayed
         private RouteMatch? _currentMatch;
-
-        /// <summary>
-        /// The type of component to render for the current route
-        /// </summary>
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
         private Type? _componentType;
-
-        /// <summary>
-        /// The type of layout component to use for the current route
-        /// </summary>
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
         private Type? _layoutType;
-
-        /// <summary>
-        /// Parameters to pass to the rendered component
-        /// </summary>
         private Dictionary<string, object> _componentParameters = [];
-
-        /// <summary>
-        /// The current URL path
-        /// </summary>
+        private int _componentVersion;
         private string _currentPath = "/";
-
-        /// <summary>
-        /// CSS class for the current transition animation
-        /// </summary>
         private string _transitionClass = "";
+        private string? _title;
+        private bool _isLoading;
+        private bool _hasError;
+        private RouterErrorInfo? _errorInfo;
+
+        // The inputs of the last navigation
+        private string? _routedUri;
+        private List<RouteConfig>? _routedRoutes;
+        private bool _lastNavigationFailed;
 
         /// <summary>
-        /// Indicates whether a lazy-loaded component is currently being loaded
+        /// The URL of the content that is currently displayed, or null while the first navigation is running
         /// </summary>
-        private bool _isLoading = false;
+        private string? _displayedUri;
 
         /// <summary>
-        /// Indicates whether a ComponentLoader is actively executing.
-        /// This prevents concurrent ComponentLoader invocations caused by re-renders
-        /// (via StateHasChanged → OnParametersSetAsync → UpdateRoute) while a ComponentLoader
-        /// is awaiting its async load, which would result in duplicate fetch calls and
-        /// "body stream already read" errors in WebAssembly lazy assembly loading.
+        /// Identifies the latest navigation. An older one must not change anything after an await.
         /// </summary>
-        private bool _isLoadingComponent = false;
-
-        /// <summary>
-        /// Indicates whether an error has occurred during routing
-        /// </summary>
-        private bool _hasError = false;
-
-        /// <summary>
-        /// Information about the current routing error
-        /// </summary>
-        private RouterErrorInfo? _errorInfo = null;
-
-        /// <summary>
-        /// Indicates whether this is the first render (pre-rendering phase in Blazor Server)
-        /// </summary>
-        private bool _isFirstRender = true;
-
-        /// <summary>
-        /// Cancellation token source for the current OnNavigateAsync callback
-        /// </summary>
+        private int _navigationId;
         private CancellationTokenSource? _navigationCts;
+        private int _redirectCount;
+        private bool _isDisposed;
 
         /// <summary>
-        /// Set of assemblies that have already been scanned for route attributes
+        /// false while prerendering, where lazy components are not loaded to keep the initial page load fast
         /// </summary>
-        private readonly HashSet<Assembly> _scannedAssemblies = [];
+        private bool _isInteractive;
 
         /// <summary>
-        /// Routes discovered from AdditionalAssemblies via attribute scanning
+        /// Loads the lazy components of the initial page once the router is interactive
         /// </summary>
-        private List<RouteConfig> _additionalRoutes = [];
+        private Func<Task>? _deferredLoad;
 
-        /// <summary>
-        /// Tracks the last path for which OnNavigateAsync was invoked, preventing redundant
-        /// invocations from multiple lifecycle methods (OnParametersSetAsync, OnAfterRenderAsync)
-        /// which would otherwise cause an infinite re-render loop via EventCallback's HandleEventAsync.
-        /// </summary>
+        // OnNavigateAsync runs once per path, and may change the parameters of this component while it is running
+        private bool _isInvokingOnNavigate;
         private string? _lastNavigatedPath;
 
+        // Routes discovered in AdditionalAssemblies
+        private readonly HashSet<Assembly> _scannedAssemblies = [];
+        private readonly List<RouteConfig> _additionalRoutes = [];
+
+        // Running component loaders, so the same assembly is never fetched twice at the same time
+        private readonly Dictionary<Func<Task<Type>>, Task<Type>> _runningLoaders = [];
+
+        // The loaders behind the cached component types: a path alone does not identify a component
+        private readonly Dictionary<string, Func<Task<Type>>> _cachedLoaders = [];
+
         /// <summary>
-        /// Initializes the router component and performs the initial route matching.
+        /// Subscribes to navigation events.
         /// </summary>
-        /// <returns>A task representing the asynchronous initialization operation.</returns>
-        /// <remarks>
-        /// This method subscribes to navigation events and performs the initial route match
-        /// based on the current browser URL. It is called once when the component is first rendered.
-        /// </remarks>
-        protected override async Task OnInitializedAsync()
+        protected override void OnInitialized()
         {
             NavigationManager.LocationChanged += OnLocationChanged;
-            await UpdateRoute();
         }
 
         /// <summary>
-        /// Called after the component has been rendered.
+        /// Navigates when the component is first displayed, and when the routes or the additional assemblies change.
         /// </summary>
-        /// <param name="firstRender">True if this is the first render; otherwise false.</param>
+        /// <returns>A task representing the asynchronous operation.</returns>
         /// <remarks>
-        /// This method is used to detect when we've moved from pre-rendering to interactive rendering
-        /// in Blazor Server scenarios. After the first render, we enable lazy loading.
+        /// A parent component that is merely rendered again does not run guards and middleware again. Call
+        /// <see cref="RefreshAsync"/> to do that, for example after the user has signed out.
         /// </remarks>
-        protected override async Task OnAfterRenderAsync(bool firstRender)
+        protected override async Task OnParametersSetAsync()
         {
-            if (firstRender && _isFirstRender)
+            UpdatePresentation();
+
+            // While OnNavigateAsync is running, the current navigation picks up new parameters itself
+            if (!_isInvokingOnNavigate && HasInputChanged())
             {
-                _isFirstRender = false;
-                // If we have a lazy route that wasn't loaded during pre-rendering, load it now
-                await InvokeAsync(async () =>
-                {
-                    await UpdateRoute();
-                    StateHasChanged();
-                });
+                await NavigateAsync();
             }
         }
 
         /// <summary>
-        /// Responds to parameter changes by re-evaluating the current route.
+        /// Enables client-side navigation for links and loads the lazy components that prerendering has skipped.
         /// </summary>
-        /// <returns>A task representing the asynchronous parameter processing operation.</returns>
-        /// <remarks>
-        /// This method is called whenever the component's parameters change, such as when the
-        /// Routes collection is updated. It ensures the displayed component stays synchronized
-        /// with the route configuration.
-        /// </remarks>
-        protected override async Task OnParametersSetAsync()
+        /// <param name="firstRender">true if this is the first time the component has been rendered; otherwise, false.</param>
+        /// <returns>A task representing the asynchronous operation.</returns>
+        protected override async Task OnAfterRenderAsync(bool firstRender)
         {
-            await UpdateRoute();
+            if (!firstRender)
+            {
+                return;
+            }
+
+            _isInteractive = true;
+
+            // Without this, Blazor fetches the whole page from the server for every link
+            await NavigationInterception.EnableNavigationInterceptionAsync();
+
+            if (_deferredLoad is Func<Task> load)
+            {
+                _deferredLoad = null;
+                await load();
+                StateHasChanged();
+            }
         }
 
         /// <summary>
-        /// Handles browser location/URL changes and updates the displayed component.
+        /// Runs middleware and guards for the current URL again and updates the page accordingly.
         /// </summary>
-        /// <param name="sender">The event sender (typically the NavigationManager).</param>
-        /// <param name="e">Event arguments containing information about the navigation event.</param>
+        /// <returns>A task representing the asynchronous operation.</returns>
         /// <remarks>
-        /// <para>
-        /// This event handler is triggered whenever the browser URL changes, whether through user
-        /// interaction (clicking links, browser back/forward buttons) or programmatic navigation.
-        /// </para>
-        /// <para>
-        /// After updating the route, StateHasChanged is called to ensure the component re-renders
-        /// with the new route's component. InvokeAsync is used to marshal the call to the dispatcher
-        /// thread, which is required in Blazor Server scenarios to avoid threading issues.
-        /// </para>
+        /// Use this when something that a guard depends on has changed without a navigation, such as the user signing out.
         /// </remarks>
-        private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+        /// <example>
+        /// The router is available to all routed components as a cascading parameter:
+        /// <code>
+        /// [CascadingParameter] public Router? Router { get; set; }
+        ///
+        /// private async Task SignOutAsync()
+        /// {
+        ///     await AuthService.SignOutAsync();
+        ///     await Router!.RefreshAsync();
+        /// }
+        /// </code>
+        /// </example>
+        public Task RefreshAsync()
         {
-            await InvokeAsync(async () =>
+            return InvokeAsync(async () =>
             {
-                await UpdateRoute();
+                await NavigateAsync();
                 StateHasChanged();
             });
         }
 
-        /// <summary>
-        /// Updates the current route based on the browser URL, handling all routing logic.
-        /// </summary>
-        /// <returns>A task representing the asynchronous route update operation.</returns>
-        /// <remarks>
-        /// <para>
-        /// This method performs the complete routing pipeline:
-        /// </para>
-        /// <list type="number">
-        /// <item><description>Extracts the path from the current URL</description></item>
-        /// <item><description>Matches the path against configured routes</description></item>
-        /// <item><description>Handles redirects if specified</description></item>
-        /// <item><description>Executes route guards for access control</description></item>
-        /// <item><description>Loads components lazily if using ComponentLoader</description></item>
-        /// <item><description>Applies transition classes for animations</description></item>
-        /// <item><description>Updates the global router state</description></item>
-        /// </list>
-        /// <para>
-        /// If any step fails (guard denies access, lazy loading fails, etc.), navigation is aborted
-        /// and the user remains on the current route. If an error occurs, the error handling system
-        /// is invoked to display appropriate error UI.
-        /// </para>
-        /// </remarks>
-        private async Task UpdateRoute()
+        private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)
         {
             try
             {
-                await UpdateRouteCore();
+                await InvokeAsync(async () =>
+                {
+                    if (!_isDisposed)
+                    {
+                        await NavigateAsync(e.IsNavigationIntercepted);
+                        StateHasChanged();
+                    }
+                });
             }
+#if NET8_0_OR_GREATER
             catch (Exception ex)
             {
-                await HandleRoutingError(ex, RouterErrorType.Unknown, null, null, null);
+                await DispatchExceptionAsync(ex);
             }
+#else
+            catch (ObjectDisposedException)
+            {
+                // The user has left while the navigation was running
+            }
+#endif
+        }
+
+        private bool HasInputChanged()
+        {
+            // URL changes are not checked here, because LocationChanged reports each of them
+            return _routedRoutes == null
+                || AdditionalAssemblies?.Any(assembly => !_scannedAssemblies.Contains(assembly)) == true
+                // After an error, OnError has rendered the parent. Routes that it builds inline then differ
+                // in their instances only, and must not start the failed navigation over and over again.
+                || !RouteTable.AreEquivalent(_routedRoutes, Routes, ignoreInstances: _lastNavigationFailed);
         }
 
         /// <summary>
-        /// Core routing logic that can throw exceptions to be caught by UpdateRoute.
+        /// Starts a navigation to the current URL, which supersedes the previous one.
         /// </summary>
-        private async Task UpdateRouteCore()
+        /// <param name="isIntercepted">Whether the user has clicked a link, as opposed to a programmatic navigation.</param>
+        private async Task NavigateAsync(bool isIntercepted = false)
         {
-            Uri uri = new(NavigationManager.Uri);
-            string path = uri.AbsolutePath;
-            _currentPath = path;
+            int navigationId = ++_navigationId;
 
-            // Clear any previous error state when navigating to a new route
+            _navigationCts?.Cancel();
+            _navigationCts?.Dispose();
+            _navigationCts = new CancellationTokenSource();
+            CancellationToken cancellationToken = _navigationCts.Token;
+
+            _routedUri = NavigationManager.Uri;
+            _routedRoutes = RouteTable.Snapshot(Routes);
+            _lastNavigationFailed = false;
+            _isInvokingOnNavigate = false;
+            _deferredLoad = null;
+            _isLoading = false;
             _hasError = false;
             _errorInfo = null;
 
-            // Execute OnNavigateAsync callback before route matching
-            // This allows lazy assembly loading before routes are resolved.
-            // The path guard (_lastNavigatedPath) prevents redundant invocations from
-            // OnParametersSetAsync and OnAfterRenderAsync, which would otherwise cause
-            // an infinite re-render loop: EventCallback.InvokeAsync calls HandleEventAsync
-            // on the parent component, which calls StateHasChanged, causing the parent to
-            // re-render, which triggers OnParametersSetAsync on this component again.
+            try
+            {
+                await NavigateCoreAsync(navigationId, isIntercepted, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not NavigationException)
+            {
+                // A NavigationException is how a redirect ends prerendering, so the framework has to see it
+                await HandleErrorAsync(navigationId, ex, RouterErrorType.Unknown, null);
+            }
+        }
+
+        private async Task NavigateCoreAsync(int navigationId, bool isIntercepted, CancellationToken cancellationToken)
+        {
+            (string path, string query) = RoutePaths.GetCurrentLocation(NavigationManager);
+            _currentPath = path;
+
             if (OnNavigateAsync.HasDelegate && _lastNavigatedPath != path)
             {
-                _lastNavigatedPath = path;
-
-                // Cancel any previous in-flight OnNavigateAsync callback
-                _navigationCts?.Cancel();
-                _navigationCts?.Dispose();
-                _navigationCts = new CancellationTokenSource();
-
-                CancellationToken token = _navigationCts.Token;
-
-                _isLoading = true;
-
-                try
+                if (!await InvokeOnNavigateAsync(navigationId, path, cancellationToken))
                 {
-                    BlazouterNavigationContext context = new(path, token);
-                    await OnNavigateAsync.InvokeAsync(context);
-
-                    // If a new navigation superseded this one, abort
-                    if (token.IsCancellationRequested)
+                    if (navigationId == _navigationId)
                     {
-                        _isLoading = false;
-                        return;
+                        Deny(null);
                     }
-                }
-                catch (TaskCanceledException)
-                {
-                    _isLoading = false;
-                    return;
-                }
-                catch (OperationCanceledException)
-                {
-                    _isLoading = false;
+
                     return;
                 }
 
-                _isLoading = false;
+                // The callback may have loaded assemblies or changed the routes
+                _routedRoutes = RouteTable.Snapshot(Routes);
             }
 
-            // Scan AdditionalAssemblies for route attributes (each assembly is scanned only once)
             ScanAdditionalAssemblies();
 
-            // Match the route - merge programmatic routes with attribute-discovered routes
-            List<RouteConfig> allRoutes = _additionalRoutes.Count > 0
-                ? [.. Routes, .. _additionalRoutes]
-                : Routes;
+            List<RouteConfig> routes = _additionalRoutes.Count > 0 ? [.. Routes, .. _additionalRoutes] : Routes;
 
-            RouteMatch? match = RouteMatcher.MatchRoute(path + uri.Query, allRoutes);
-
-            // Handle redirect
-            if (match?.Route.RedirectTo != null)
+            // Matches may come from the cache, so this navigation works on its own copy
+            RouteMatch? match = RouteMatcher.MatchRoute(path + query, routes)?.Copy();
+            if (match == null)
             {
-                NavigationManager.NavigateTo(match.Route.RedirectTo);
+                if (isIntercepted)
+                {
+                    // Not a page of this router, but maybe an endpoint such as a download or a sign-in page
+                    NavigationManager.NavigateTo(NavigationManager.Uri, forceLoad: true);
+                    return;
+                }
+
+                Display(null, null);
                 return;
             }
 
-            // Execute middleware - use the deepest child route's middleware if present
-            RouteMatch? middlewareMatch = GetDeepestMatch(match);
-            if (middlewareMatch != null && middlewareMatch.Route.Middleware.Count != 0)
+            RouteMatch[] chain = [.. match.Chain()];
+
+            if (!string.IsNullOrEmpty(chain[^1].Route.RedirectTo))
+            {
+                Redirect(RoutePaths.ResolveRedirect(chain[^1].Route.RedirectTo!, chain[^1].Params));
+                return;
+            }
+
+            RouteMiddlewareContext? middlewareContext = null;
+            if (chain.Any(level => level.Route.Middleware.Count > 0))
             {
                 try
                 {
-                    bool canContinue = await ExecuteMiddleware(middlewareMatch);
-                    if (!canContinue)
-                    {
-                        return;
-                    }
+                    middlewareContext = await ExecuteMiddlewareAsync(chain, path, cancellationToken);
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not NavigationException)
                 {
-                    await HandleRoutingError(ex, RouterErrorType.MiddlewareExecution,
-                        _currentPath, middlewareMatch.Route.Path, null);
-                    return;
-                }
-            }
-
-            // Execute guards - use the deepest child route's guards if present
-            RouteMatch? guardMatch = GetDeepestMatch(match);
-            if (guardMatch != null && guardMatch.Route.Guards.Count != 0)
-            {
-                try
-                {
-                    bool canActivate = await ExecuteGuards(guardMatch);
-                    if (!canActivate)
-                    {
-                        return;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    await HandleRoutingError(ex, RouterErrorType.GuardExecution,
-                        _currentPath, guardMatch.Route.Path, null);
-                    return;
-                }
-            }
-
-            // Load component if using lazy loading
-            // Check both parent route and child route for ComponentLoader
-            RouteMatch? matchToLoad = null;
-            if (match != null)
-            {
-                // Check if parent route needs lazy loading
-                if (match.Route.ComponentLoader != null && match.ComponentType == null)
-                {
-                    matchToLoad = match;
-                }
-                // Check if child route needs lazy loading
-                else if (match.Child != null && match.Child.Route.ComponentLoader != null && match.Child.ComponentType == null)
-                {
-                    matchToLoad = match.Child;
-                }
-            }
-
-            if (matchToLoad != null)
-            {
-                // Skip lazy loading during pre-rendering (first render) to avoid blocking the initial page load
-                // The component will be loaded after the first render completes
-                if (_isFirstRender)
-                {
-                    // During pre-rendering, show loading state but don't actually load the component
-                    // It will be loaded in OnAfterRenderAsync after interactive rendering starts
-                    _isLoading = true;
+                    await HandleErrorAsync(navigationId, ex, RouterErrorType.MiddlewareExecution, chain[^1].Route.Path);
                     return;
                 }
 
-                // If a ComponentLoader is already executing, skip this invocation to prevent
-                // concurrent loads. This happens when StateHasChanged() below triggers a re-render
-                // that calls OnParametersSetAsync → UpdateRoute() while LoadComponentWithCacheAsync
-                // is still awaiting. Without this guard, duplicate fetch calls for the same .wasm
-                // assembly can cause "body stream already read" errors in WebAssembly lazy loading.
-                if (_isLoadingComponent)
+                if (navigationId != _navigationId)
                 {
                     return;
                 }
 
-                _isLoading = true;
-                _isLoadingComponent = true;
-
-                // The layout will stay rendered with its current state
-
-                StateHasChanged(); // Force re-render to show loading state
-
-                try
+                if (middlewareContext.Abort)
                 {
-                    await LoadComponentWithCacheAsync(matchToLoad);
-                }
-                catch (Exception ex)
-                {
-                    _isLoading = false;
-                    _isLoadingComponent = false;
-                    await HandleRoutingError(ex, RouterErrorType.ComponentLoading,
-                        _currentPath, matchToLoad.Route.Path, null);
+                    Deny(middlewareContext.RedirectPath);
                     return;
                 }
-                finally
-                {
-                    _isLoading = false;
-                    _isLoadingComponent = false;
-                }
             }
 
-            _currentMatch = match;
-
-            if (match != null)
+            foreach (RouteMatch level in chain)
             {
-                _componentType = match.ComponentType;
-
-                // Determine layout type with proper handling of explicit null
-                Type? newLayoutType;
-                if (match.Route.HasExplicitLayout)
+                foreach (Type guardType in level.Route.Guards)
                 {
-                    // Route explicitly set Layout (even if null), use it
-                    newLayoutType = match.Route.Layout;
-                }
-                else
-                {
-                    // Route didn't set Layout, use default
-                    newLayoutType = DefaultLayout;
-                }
+                    bool isAllowed;
+                    string? redirectPath = null;
 
-                // Update layout type - @key directive in Router.razor will preserve instance
-                _layoutType = newLayoutType;
-
-                // Build parameters for the component - include route data and middleware context data
-                _componentParameters = [];
-
-                // Add route data as parameters (only if component has matching properties)
-                if (_componentType != null)
-                {
-                    foreach (KeyValuePair<string, object> data in match.Route.Data)
-                    {
-                        // Only add parameter if component has a matching [Parameter] property
-                        if (ComponentHasParameter(_componentType, data.Key))
-                        {
-                            _componentParameters[data.Key] = data.Value;
-                        }
-                    }
-                }
-
-                // Add middleware context data as parameters (only if component has matching properties)
-                if (_middlewareContextData != null && _componentType != null)
-                {
-                    foreach (KeyValuePair<string, object> data in _middlewareContextData)
-                    {
-                        // Only add parameter if component has a matching [Parameter] property
-                        if (ComponentHasParameter(_componentType, data.Key))
-                        {
-                            _componentParameters[data.Key] = data.Value;
-                        }
-                    }
-                }
-
-                // Set transition class
-                if (EnableTransitions && match.Route.Transition != RouteTransition.None)
-                {
-                    string transitionName = match.Route.Transition.ToCssClass();
-                    _transitionClass = $"transition-{transitionName}";
-                }
-            }
-            else
-            {
-                _layoutType = null;
-                _componentType = null;
-                _transitionClass = "";
-            }
-
-            // Update router state
-            RouterState.SetCurrentRoute(_currentMatch, _currentPath);
-        }
-
-        /// <summary>
-        /// Executes all route guards for the given route match sequentially.
-        /// </summary>
-        /// <param name="match">The route match containing the guards to execute.</param>
-        /// <returns>
-        /// A task that resolves to true if all guards pass and navigation should proceed,
-        /// or false if any guard fails and navigation should be blocked.
-        /// </returns>
-        /// <remarks>
-        /// <para>
-        /// Guards are executed in the order they appear in the route configuration. All guards
-        /// must pass (return true from CanActivateAsync) for navigation to proceed.
-        /// </para>
-        /// <para>
-        /// If a guard fails, its GetRedirectPathAsync method is called to determine where to
-        /// redirect. If a redirect path is provided, navigation occurs to that path instead.
-        /// </para>
-        /// <para>
-        /// Guards are obtained from the dependency injection container first. If not registered,
-        /// the router attempts to create an instance using Activator.CreateInstance. If both
-        /// fail, the guard is skipped (allowing navigation to proceed).
-        /// </para>
-        /// </remarks>
-        private async Task<bool> ExecuteGuards(RouteMatch match)
-        {
-            foreach (Type guardType in match.Route.Guards)
-            {
-                IRouteGuard? guard = ServiceProvider.GetService(guardType) as IRouteGuard;
-                if (guard == null)
-                {
-                    // Try to create instance if not registered
                     try
                     {
-                        guard = Activator.CreateInstance(guardType) as IRouteGuard;
+                        (isAllowed, redirectPath) = await ExecuteGuardAsync(guardType, level);
                     }
-                    catch
+                    catch (Exception ex) when (ex is not NavigationException)
                     {
-                        continue;
+                        await HandleErrorAsync(navigationId, ex, RouterErrorType.GuardExecution, level.Route.Path);
+                        return;
                     }
-                }
 
-                if (guard != null)
-                {
-                    bool canActivate = await guard.CanActivateAsync(match);
-                    if (!canActivate)
+                    if (navigationId != _navigationId)
                     {
-                        string? redirectPath = await guard.GetRedirectPathAsync(match);
-                        if (redirectPath != null)
-                        {
-                            NavigationManager.NavigateTo(redirectPath);
-                        }
-                        return false;
+                        return;
+                    }
+
+                    if (!isAllowed)
+                    {
+                        Deny(redirectPath);
+                        return;
                     }
                 }
             }
 
-            return true;
+            List<LazyComponent> lazyComponents = FindLazyComponents(chain);
+            if (lazyComponents.Count == 0)
+            {
+                Display(match, middlewareContext?.Data);
+                return;
+            }
+
+            _isLoading = true;
+
+            if (!_isInteractive)
+            {
+                _deferredLoad = () => LoadAndDisplayAsync(navigationId, match, lazyComponents, middlewareContext?.Data);
+                return;
+            }
+
+            StateHasChanged(); // Show the loading content; the layout stays in place
+            await LoadAndDisplayAsync(navigationId, match, lazyComponents, middlewareContext?.Data);
         }
 
         /// <summary>
-        /// Stores middleware context data for the current navigation.
+        /// Invokes the OnNavigateAsync callback.
         /// </summary>
-        private Dictionary<string, object>? _middlewareContextData = null;
+        /// <returns>true to continue; false if the navigation was superseded or cancelled.</returns>
+        private async Task<bool> InvokeOnNavigateAsync(int navigationId, string path, CancellationToken cancellationToken)
+        {
+            _isInvokingOnNavigate = true;
+
+            try
+            {
+                Task callback = OnNavigateAsync.InvokeAsync(new BlazouterNavigationContext(path, cancellationToken));
+                if (!callback.IsCompleted)
+                {
+                    _isLoading = true;
+                    StateHasChanged();
+                }
+
+                await callback;
+
+                if (navigationId == _navigationId)
+                {
+                    _lastNavigatedPath = path;
+                    return true;
+                }
+
+                return false;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+            finally
+            {
+                if (navigationId == _navigationId)
+                {
+                    _isInvokingOnNavigate = false;
+                    _isLoading = false;
+                }
+            }
+        }
 
         /// <summary>
-        /// Executes all route middleware for the given route match in a pipeline.
+        /// Runs the middleware of all matched routes, from the outermost to the innermost.
         /// </summary>
-        /// <param name="match">The route match containing the middleware to execute.</param>
-        /// <returns>
-        /// A task that resolves to true if navigation should proceed,
-        /// or false if any middleware aborts navigation.
-        /// </returns>
-        /// <remarks>
-        /// <para>
-        /// Middleware are executed in the order they appear in the route configuration.
-        /// Each middleware can execute logic before and after navigation by placing code
-        /// before and after the next() delegate call.
-        /// </para>
-        /// <para>
-        /// If middleware sets context.Abort to true, the pipeline stops executing and
-        /// navigation is cancelled. If context.RedirectPath is also set, navigation
-        /// occurs to that path instead.
-        /// </para>
-        /// <para>
-        /// Middleware are obtained from the dependency injection container first. If not registered,
-        /// the router attempts to create an instance using Activator.CreateInstance. If both
-        /// fail, the middleware is skipped (allowing navigation to proceed).
-        /// </para>
-        /// </remarks>
-        private async Task<bool> ExecuteMiddleware(RouteMatch match)
+        private async Task<RouteMiddlewareContext> ExecuteMiddlewareAsync(RouteMatch[] chain, string path, CancellationToken cancellationToken)
         {
             RouteMiddlewareContext context = new()
             {
-                Match = match,
-                Path = _currentPath
+                Path = path,
+                Match = chain[^1],
+                CancellationToken = cancellationToken
             };
 
-            // Build the middleware pipeline
-            //Func<Task> pipeline = () => Task.CompletedTask;
-            Func<Task> pipeline = async () => await Task.CompletedTask;
+            Func<Task> pipeline = () => Task.CompletedTask;
 
-            // Build pipeline in reverse order so they execute in forward order
-            for (int i = match.Route.Middleware.Count - 1; i >= 0; i--)
+            // Built from the inside out, so that it runs from the outside in
+            foreach (RouteMatch level in Enumerable.Reverse(chain))
             {
-                Type middlewareType = match.Route.Middleware[i];
-                IRouteMiddleware? middleware = ServiceProvider.GetService(middlewareType) as IRouteMiddleware;
-
-                if (middleware == null)
-                {
-                    // Try to create instance if not registered
-                    try
-                    {
-                        middleware = Activator.CreateInstance(middlewareType) as IRouteMiddleware;
-                    }
-                    catch (Exception ex) when (ex is MissingMethodException or ArgumentException or
-                                                NotSupportedException or TargetInvocationException or
-                                                MethodAccessException or InvalidOperationException)
-                    {
-                        // Skip this middleware if we can't create it
-                        // Common exceptions from Activator.CreateInstance for invalid types
-                        continue;
-                    }
-                }
-
-                if (middleware != null)
+                foreach (Type middlewareType in Enumerable.Reverse(level.Route.Middleware))
                 {
                     Func<Task> next = pipeline;
+
                     pipeline = async () =>
                     {
-                        await middleware.InvokeAsync(context, next);
+                        (IRouteMiddleware middleware, bool isOwned) = Resolve<IRouteMiddleware>(middlewareType);
+
+                        try
+                        {
+                            context.Match = level;
+                            await middleware.InvokeAsync(context, async () =>
+                            {
+                                await next();
+                                context.Match = level;
+                            });
+                        }
+                        finally
+                        {
+                            await DisposeIfOwnedAsync(middleware, isOwned);
+                        }
                     };
                 }
             }
 
-            // Execute the pipeline
             await pipeline();
 
-            // Store middleware context data for components to access
-            _middlewareContextData = context.Data.Count > 0 ? context.Data : null;
+            return context;
+        }
 
-            // Check if navigation should be aborted
-            if (context.Abort)
+        private async Task<(bool IsAllowed, string? RedirectPath)> ExecuteGuardAsync(Type guardType, RouteMatch match)
+        {
+            (IRouteGuard guard, bool isOwned) = Resolve<IRouteGuard>(guardType);
+
+            try
             {
-                if (context.RedirectPath != null)
+                return await guard.CanActivateAsync(match)
+                    ? (true, null)
+                    : (false, await guard.GetRedirectPathAsync(match));
+            }
+            finally
+            {
+                await DisposeIfOwnedAsync(guard, isOwned);
+            }
+        }
+
+        /// <summary>
+        /// Gets a guard or middleware from dependency injection, or creates it.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">
+        /// The type is unsuitable or cannot be created. It must never be skipped: a missing guard would open the route to everyone.
+        /// </exception>
+        [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "A type whose constructor was trimmed causes an error instead of being skipped. Registering it in dependency injection preserves its constructors.")]
+        [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "See above.")]
+        private (T Service, bool IsOwned) Resolve<T>(Type type) where T : class
+        {
+            if (ServiceProvider.GetService(type) is T service)
+            {
+                return (service, false);
+            }
+
+            if (!typeof(T).IsAssignableFrom(type))
+            {
+                throw new InvalidOperationException($"'{type.FullName}' is configured on a route but does not implement {typeof(T).Name}.");
+            }
+
+            try
+            {
+                object instance = type.GetConstructor(Type.EmptyTypes) != null
+                    ? Activator.CreateInstance(type)!
+                    : ActivatorUtilities.CreateInstance(ServiceProvider, type);
+
+                return ((T)instance, true);
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException(
+                    $"'{type.FullName}' is configured on a route but could not be created. Register it in dependency injection, " +
+                    $"for example with services.AddScoped<{type.Name}>().", ex);
+            }
+        }
+
+        private static async ValueTask DisposeIfOwnedAsync(object instance, bool isOwned)
+        {
+            if (!isOwned)
+            {
+                return;
+            }
+
+            if (instance is IAsyncDisposable asyncDisposable)
+            {
+                await asyncDisposable.DisposeAsync();
+            }
+            else if (instance is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+        }
+
+        private sealed record LazyComponent(RouteMatch Match, string Pattern, Func<Task<Type>> Loader);
+
+        /// <summary>
+        /// Finds the matched routes whose component still has to be loaded, and completes the ones that are cached.
+        /// </summary>
+        private List<LazyComponent> FindLazyComponents(RouteMatch[] chain)
+        {
+            List<LazyComponent> lazyComponents = [];
+            string pattern = "/";
+
+            foreach (RouteMatch match in chain)
+            {
+                pattern = RoutePaths.Combine(pattern, match.Route.Path);
+
+                if (match.ComponentType != null || match.Route.ComponentLoader is not Func<Task<Type>> loader)
                 {
-                    NavigationManager.NavigateTo(context.RedirectPath);
+                    continue;
                 }
-                return false;
-            }
 
-            return true;
-        }
-
-        /// <summary>
-        /// Gets the deepest child match in a route match hierarchy.
-        /// </summary>
-        /// <param name="match">The root route match to search.</param>
-        /// <returns>The deepest child match, or the provided match if no children exist.</returns>
-        /// <remarks>
-        /// For nested routes, this method traverses the Child chain to find the innermost matched route.
-        /// This is useful for accessing middleware, guards, and other properties defined on the most
-        /// specific matched route rather than the parent.
-        /// </remarks>
-        private static RouteMatch? GetDeepestMatch(RouteMatch? match)
-        {
-            if (match == null)
-            {
-                return null;
-            }
-
-            RouteMatch current = match;
-            while (current.Child != null)
-            {
-                current = current.Child;
-            }
-
-            return current;
-        }
-
-        /// <summary>
-        /// Checks if a component type has a property with the [Parameter] attribute matching the given name.
-        /// </summary>
-        /// <param name="componentType">The component type to check.</param>
-        /// <param name="parameterName">The name of the parameter to look for.</param>
-        /// <returns>True if the component has a matching parameter property; otherwise, false.</returns>
-        /// <remarks>
-        /// This method uses reflection to check if the component has a public property with the
-        /// specified name that is decorated with the [Parameter] or [CascadingParameter] attribute.
-        /// This allows middleware to safely pass data to components without causing errors when
-        /// components don't have matching parameters.
-        /// </remarks>
-        private static bool ComponentHasParameter(Type componentType, string parameterName)
-        {
-            // Get all public instance properties
-            PropertyInfo? property = componentType.GetProperty(
-                parameterName,
-                BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
-
-            if (property == null)
-            {
-                return false;
-            }
-
-            // Check if property has [Parameter] or [CascadingParameter] attribute
-            return property.GetCustomAttribute<ParameterAttribute>() != null ||
-                   property.GetCustomAttribute<CascadingParameterAttribute>() != null;
-        }
-
-        /// <summary>
-        /// Creates a dictionary of layout parameters for rendering the current view, including a 'Body' render fragment
-        /// representing the appropriate content or loading state.
-        /// </summary>
-        /// <remarks>The returned dictionary is intended for use with Blazor layouts that accept a 'Body'
-        /// parameter. The 'Body' render fragment will display a loading indicator if content is loading, the matched
-        /// component if available, or a not found message if no match is present.</remarks>
-        /// <returns>A dictionary containing layout parameters, where the 'Body' key maps to a <see cref="RenderFragment"/> that
-        /// renders the current content, loading indicator, or not found message as appropriate.</returns>
-        private Dictionary<string, object> GetLayoutParameters()
-        {
-            // Return a new dictionary each time, but with the Body RenderFragment
-            // that renders the current content
-            return new Dictionary<string, object>
-            {
-                ["Body"] = (RenderFragment)(builder =>
+                if (_cachedLoaders.TryGetValue(pattern, out Func<Task<Type>>? cachedLoader)
+                    && cachedLoader == loader
+                    && CacheService.GetCachedComponentType(pattern) is Type cachedType)
                 {
-                    if (_isLoading)
-                    {
-                        // Show loading inside layout
-                        builder.OpenElement(0, "div");
-                        builder.AddAttribute(1, "class", "blazouter-view blazouter-loading");
-                        if (Loading != null)
-                        {
-                            builder.AddContent(2, Loading);
-                        }
-                        else
-                        {
-                            builder.OpenElement(3, "div");
-                            builder.AddAttribute(4, "class", "blazouter-default-loading");
-                            builder.OpenElement(5, "div");
-                            builder.AddAttribute(6, "class", "blazouter-spinner");
-                            builder.CloseElement();
-                            builder.OpenElement(7, "p");
-                            builder.AddContent(8, "Loading...");
-                            builder.CloseElement();
-                            builder.CloseElement();
-                        }
-                        builder.CloseElement();
-                    }
-                    else if (_currentMatch != null && _componentType != null)
-                    {
-                        // Show component with transition
-                        builder.OpenElement(0, "div");
-                        builder.AddAttribute(1, "class", $"blazouter-view {_transitionClass}");
-                        builder.OpenComponent(2, _componentType);
-                        int attrIndex = 3;
-                        foreach (KeyValuePair<string, object> param in _componentParameters)
-                        {
-                            builder.AddAttribute(attrIndex++, param.Key, param.Value);
-                        }
-                        builder.CloseComponent();
-                        builder.CloseElement();
-                    }
-                    else if (NotFound != null)
-                    {
-                        // Show not found
-                        builder.OpenElement(0, "div");
-                        builder.AddAttribute(1, "class", "blazouter-view");
-                        builder.AddContent(2, NotFound);
-                        builder.CloseElement();
-                    }
-                })
-            };
+                    SetComponentType(match, cachedType);
+                }
+                else
+                {
+                    lazyComponents.Add(new LazyComponent(match, pattern, loader));
+                }
+            }
+
+            return lazyComponents;
+        }
+
+        private async Task LoadAndDisplayAsync(
+            int navigationId,
+            RouteMatch match,
+            List<LazyComponent> lazyComponents,
+            Dictionary<string, object>? middlewareData)
+        {
+            foreach (LazyComponent component in lazyComponents)
+            {
+                try
+                {
+                    Type componentType = await LoadAsync(component);
+                    SetComponentType(component.Match, componentType);
+                }
+                catch (Exception ex)
+                {
+                    await HandleErrorAsync(navigationId, ex, RouterErrorType.ComponentLoading, component.Match.Route.Path);
+                    return;
+                }
+
+                if (navigationId != _navigationId)
+                {
+                    return;
+                }
+            }
+
+            _isLoading = false;
+            Display(match, middlewareData);
+        }
+
+        private async Task<Type> LoadAsync(LazyComponent component)
+        {
+            if (!_runningLoaders.TryGetValue(component.Loader, out Task<Type>? running))
+            {
+                running = component.Loader();
+                _runningLoaders[component.Loader] = running;
+            }
+
+            try
+            {
+                Type componentType = await running ?? throw new InvalidOperationException(
+                    $"The ComponentLoader of route '{component.Pattern}' did not return a component type.");
+
+                _cachedLoaders[component.Pattern] = component.Loader;
+                CacheService.CacheComponentType(component.Pattern, componentType);
+
+                return componentType;
+            }
+            finally
+            {
+                _runningLoaders.Remove(component.Loader);
+            }
+        }
+
+        [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "The type comes from a ComponentLoader of the application, which has to preserve it.")]
+        private static void SetComponentType(RouteMatch match, Type componentType)
+        {
+            match.ComponentType = componentType;
         }
 
         /// <summary>
-        /// Handles a routing error by invoking error handlers and displaying error UI.
+        /// Completes a navigation by displaying its result.
         /// </summary>
-        /// <param name="exception">The exception that occurred.</param>
-        /// <param name="errorType">The type of routing error.</param>
-        /// <param name="url">The URL being navigated to.</param>
-        /// <param name="routePath">The route path being processed.</param>
-        /// <param name="componentType">The component type that failed.</param>
-        private async Task HandleRoutingError(
-            Exception exception,
-            RouterErrorType errorType,
-            string? url,
-            string? routePath,
-            Type? componentType)
+        /// <param name="match">The match to display, or null if there is none.</param>
+        /// <param name="middlewareData">The data that middleware has stored for the matched components.</param>
+        private void Display(RouteMatch? match, Dictionary<string, object>? middlewareData)
         {
+            _redirectCount = 0;
+            _displayedUri = _routedUri;
+
+            _currentMatch = match;
+            _componentType = match?.ComponentType;
+            _title = match?.Chain().LastOrDefault(level => !string.IsNullOrEmpty(level.Route.Title))?.Route.Title;
+
+            Dictionary<string, object> parameters = match != null && _componentType != null
+                ? ComponentParameterBinder.Bind(_componentType, match, middlewareData, BindRouteParameters)
+                : [];
+            if (ComponentParameterBinder.RequiresNewInstance(_componentParameters, parameters))
+            {
+                _componentVersion++;
+            }
+
+            _componentParameters = parameters;
+
+            UpdatePresentation();
+
+            RouterState.SetCurrentRoute(match, _currentPath, middlewareData);
+        }
+
+        /// <summary>
+        /// Applies the parameters that only affect how the current route is displayed.
+        /// </summary>
+        private void UpdatePresentation()
+        {
+            RouteConfig? route = _currentMatch?.Route;
+
+            // An explicit null means that the route wants no layout at all
+            _layoutType = route == null ? null : route.HasExplicitLayout ? route.Layout : DefaultLayout;
+
+            _transitionClass = route != null && EnableTransitions && route.Transition != RouteTransition.None
+                ? $"transition-{route.Transition.ToCssClass()}"
+                : "";
+        }
+
+        /// <summary>
+        /// Ends a navigation that middleware or a guard has rejected.
+        /// </summary>
+        private void Deny(string? redirectPath)
+        {
+            if (redirectPath != null)
+            {
+                Redirect(redirectPath);
+                return;
+            }
+
+            _redirectCount = 0;
+            HideIfDisplayed();
+        }
+
+        /// <summary>
+        /// Removes the current page if it is the one that cannot be opened (any more). Other pages stay visible.
+        /// </summary>
+        private void HideIfDisplayed()
+        {
+            if (_displayedUri == null || _displayedUri == _routedUri)
+            {
+                Display(null, null);
+            }
+        }
+
+        private void Redirect(string target)
+        {
+            if (++_redirectCount > MaxRedirects)
+            {
+                _redirectCount = 0;
+                throw new InvalidOperationException(
+                    $"Too many redirects. The last one was from '{_currentPath}' to '{target}'. " +
+                    "Check whether the target is protected by the same guard, for example because it is a child of the guarded route.");
+            }
+
+            // Replacing the history entry keeps the back button from running into the redirect again
+            NavigationManager.NavigateTo(RoutePaths.Resolve(NavigationManager, target), replace: true);
+        }
+
+        private async Task HandleErrorAsync(int navigationId, Exception exception, RouterErrorType errorType, string? routePath)
+        {
+            if (navigationId != _navigationId)
+            {
+                return;
+            }
+
+            _isLoading = false;
+            _lastNavigationFailed = true;
+
+            string url = _currentPath;
             RouterErrorContext context = new()
             {
+                Url = url,
                 ErrorType = errorType,
-                Url = url ?? _currentPath,
-                RoutePath = routePath,
-                ComponentType = componentType
+                RoutePath = routePath
             };
 
-            // Try to get error handler from DI
-            IRouterErrorHandler? errorHandler = ServiceProvider.GetService(typeof(IRouterErrorHandler)) as IRouterErrorHandler;
-            errorHandler ??= new DefaultRouterErrorHandler();
+            IRouterErrorHandler errorHandler = ServiceProvider.GetService(typeof(IRouterErrorHandler)) as IRouterErrorHandler
+                ?? new DefaultRouterErrorHandler(ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger<DefaultRouterErrorHandler>());
 
-            // Let error handler decide if we should show error UI
             bool shouldShowError = await errorHandler.HandleErrorAsync(exception, context);
 
-            // Invoke OnError event if provided
             if (OnError.HasDelegate)
             {
                 RouterErrorEventArgs args = new()
                 {
-                    Exception = exception,
+                    Handled = false,
                     Context = context,
-                    Handled = false
+                    Exception = exception
                 };
 
                 await OnError.InvokeAsync(args);
 
-                // If event handler marked it as handled, don't show error UI
-                if (args.Handled)
-                {
-                    shouldShowError = false;
-                }
+                shouldShowError &= !args.Handled;
             }
+
+            if (navigationId != _navigationId)
+            {
+                return;
+            }
+
+            HideIfDisplayed();
 
             if (shouldShowError)
             {
                 _hasError = true;
                 _errorInfo = new RouterErrorInfo
                 {
-                    Exception = exception,
+                    Url = url,
                     ErrorType = errorType,
-                    Url = url ?? _currentPath,
                     RoutePath = routePath,
-                    ComponentType = componentType,
-                    Retry = async () =>
-                    {
-                        _hasError = false;
-                        _errorInfo = null;
-                        await UpdateRoute();
-                        StateHasChanged();
-                    }
+                    Exception = exception,
+                    Retry = RefreshAsync
                 };
             }
         }
 
         /// <summary>
-        /// Performs cleanup when the router component is disposed.
+        /// Scans the assemblies in AdditionalAssemblies for route attributes. Each one is scanned only once.
         /// </summary>
-        /// <remarks>
-        /// <para>
-        /// This method unsubscribes from the NavigationManager's LocationChanged event to prevent
-        /// memory leaks and ensure the component is properly garbage collected.
-        /// </para>
-        /// <para>
-        /// This is called automatically by the Blazor framework when the component is removed from
-        /// the render tree.
-        /// </para>
-        /// </remarks>
+        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The application chooses the assemblies to scan. Assemblies that are loaded on demand are not trimmed.")]
+        private void ScanAdditionalAssemblies()
+        {
+            Assembly[] newAssemblies = [.. AdditionalAssemblies?.Where(_scannedAssemblies.Add) ?? []];
+            if (newAssemblies.Length > 0)
+            {
+                _additionalRoutes.AddRange(RouteAttributeDiscoveryService.DiscoverRoutes(newAssemblies));
+                RouteAttributeDiscoveryService.SortBySpecificity(_additionalRoutes);
+            }
+        }
+
+        private void RenderLayout(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent(0, _layoutType!);
+            builder.AddAttribute(1, "Body", RenderContent);
+            builder.CloseComponent();
+        }
+
+        private void RenderComponent(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent(0, _componentType!);
+            builder.SetKey(_componentVersion);
+            builder.AddMultipleAttributes(1, _componentParameters);
+            builder.CloseComponent();
+        }
+
+        /// <summary>
+        /// Releases all resources used by the Router component.
+        /// </summary>
         public void Dispose()
         {
             Dispose(true);
@@ -1196,92 +1200,17 @@ namespace Blazouter.Components
         }
 
         /// <summary>
-        /// Loads a component with caching support for lazy-loaded components.
+        /// Releases the unmanaged resources used by the Router component and optionally releases the managed resources.
         /// </summary>
-        /// <param name="matchToLoad">The route match containing the component to load.</param>
-        /// <returns>A task representing the asynchronous component loading operation.</returns>
-        /// <remarks>
-        /// <para>
-        /// This method implements a caching strategy for lazy-loaded components:
-        /// </para>
-        /// <list type="number">
-        /// <item><description>First checks the component type cache for a previously loaded component</description></item>
-        /// <item><description>If found (cache hit), uses the cached type immediately without invoking ComponentLoader</description></item>
-        /// <item><description>If not found (cache miss), invokes the ComponentLoader to load the component asynchronously</description></item>
-        /// <item><description>After successful loading, stores the component type in cache for future use</description></item>
-        /// </list>
-        /// <para>
-        /// The caching behavior is controlled by the EnableComponentTypeCache option in CacheOptions.
-        /// When disabled, the cache always returns null and components are loaded on every navigation.
-        /// </para>
-        /// </remarks>
-        private async Task LoadComponentWithCacheAsync(RouteMatch matchToLoad)
-        {
-            // Check cache first before loading component
-            Type? cachedComponentType = CacheService.GetCachedComponentType(matchToLoad.Route.Path);
-
-            if (cachedComponentType != null)
-            {
-                // Cache hit - use cached component type (instant!)
-                matchToLoad.ComponentType = cachedComponentType;
-            }
-            else
-            {
-                // Cache miss - load component using ComponentLoader
-                matchToLoad.ComponentType = await matchToLoad.Route.ComponentLoader!();
-
-                // Cache the loaded component type for future use
-                if (matchToLoad.ComponentType != null)
-                {
-                    CacheService.CacheComponentType(matchToLoad.Route.Path, matchToLoad.ComponentType);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Scans assemblies from <see cref="AdditionalAssemblies"/> for components with Blazouter route attributes
-        /// and adds discovered routes to the internal route collection.
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// Each assembly is tracked in a HashSet and scanned only once, ensuring that routes are not duplicated
-        /// across multiple navigations. This is important for performance and correctness when the same
-        /// AdditionalAssemblies collection is provided on every render.
-        /// </para>
-        /// <para>
-        /// Uses <see cref="RouteAttributeDiscoveryService.DiscoverRoutes"/> to find components decorated with
-        /// Blazouter's [Route] attribute and other route attributes.
-        /// </para>
-        /// </remarks>
-        [RequiresUnreferencedCode("Scanning for route attributes requires unreferenced code. Types might be removed during trimming.")]
-        private void ScanAdditionalAssemblies()
-        {
-            if (AdditionalAssemblies == null)
-            {
-                return;
-            }
-
-            foreach (Assembly assembly in AdditionalAssemblies)
-            {
-                if (_scannedAssemblies.Add(assembly))
-                {
-                    List<RouteConfig> discovered = RouteAttributeDiscoveryService.DiscoverRoutes(assembly);
-                    _additionalRoutes.AddRange(discovered);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Releases the unmanaged resources used by the component and optionally releases the managed resources.
-        /// </summary>
-        /// <remarks>This method is called by both the public Dispose() method and the finalizer. When
-        /// disposing is true, this method should release all managed resources. Override this method to provide custom
-        /// disposal logic for derived classes.</remarks>
-        /// <param name="disposing">true to release both managed and unmanaged resources; false to release only unmanaged resources.</param>
+        /// <param name="disposing">
+        /// true to release both managed and unmanaged resources; false to release only unmanaged resources.
+        /// </param>
         protected virtual void Dispose(bool disposing)
         {
-            if (disposing)
+            if (disposing && !_isDisposed)
             {
+                _isDisposed = true;
+                _navigationId++;
                 NavigationManager.LocationChanged -= OnLocationChanged;
                 _navigationCts?.Cancel();
                 _navigationCts?.Dispose();

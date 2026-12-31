@@ -316,28 +316,18 @@ namespace Blazouter.Extensions
         /// <param name="key">The query parameter name.</param>
         /// <returns>An array of all values for the specified key, or an empty array if not found.</returns>
         /// <remarks>
-        /// <para>
-        /// <strong>Limitation:</strong> The current implementation only returns a single value in an array
-        /// because RouteMatch stores query parameters as a Dictionary&lt;string, string&gt;. Full multi-value
-        /// support (e.g., "?tag=a&amp;tag=b&amp;tag=c") would require modifications to RouteMatch to store
-        /// multiple values per key.
-        /// </para>
-        /// <para>
-        /// This method is provided for API consistency and future extensibility. For now, it's functionally
-        /// equivalent to calling GetQuery and wrapping the result in an array.
-        /// </para>
+        /// Values are returned in the order in which they appear in the URL. This method is equivalent to
+        /// <see cref="RouterStateService.GetQueryValues"/>.
         /// </remarks>
         /// <example>
         /// <code>
-        /// string[] tags = RouterState.GetQueryArray("tag");
-        /// // Currently returns single value, e.g., ["a"]
-        /// // Future versions may support multiple values, e.g., ["a", "b", "c"]
+        /// // For the URL "/search?tag=a&amp;tag=b&amp;tag=c"
+        /// string[] tags = RouterState.GetQueryArray("tag"); // ["a", "b", "c"]
         /// </code>
         /// </example>
         public static string[] GetQueryArray(this RouterStateService routerState, string key)
         {
-            string? value = routerState.GetQuery(key);
-            return value != null ? [value] : [];
+            return routerState.GetQueryValues(key);
         }
 
         /// <summary>

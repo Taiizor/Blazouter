@@ -313,9 +313,9 @@ private void NavigateToProduct(int productId)
     NavService.NavigateTo($"/products/{productId}");
 }
 
-private void GoBack()
+private async Task GoBackAsync()
 {
-    NavService.NavigateTo(-1); // Browser back
+    await NavService.GoBackAsync(); // Requires AddBlazouterInterop()
 }
 ```
 

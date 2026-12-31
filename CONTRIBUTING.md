@@ -39,6 +39,9 @@ dotnet restore
 # Build the project
 dotnet build
 
+# Run the tests
+dotnet test tests/Blazouter.Tests/Blazouter.Tests.csproj
+
 # Run a sample application (choose one):
 # For Server sample:
 cd samples/Blazouter.Server.Sample
@@ -50,7 +53,7 @@ dotnet run
 
 # For Hybrid sample (MAUI):
 # cd samples/Blazouter.Hybrid.Sample
-# dotnet build -t:Run -f net9.0-windows10.0.19041.0
+# dotnet build -t:Run -f net10.0-windows10.0.19041.0
 
 # For Web sample (.NET 8+ with Server + WASM):
 # cd samples/Blazouter.Web.Sample/Blazouter.Web.Sample

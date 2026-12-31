@@ -7,6 +7,26 @@ on:
     branches: [ "develop" ]
 
 jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: |
+          10.0.x
+          11.0.x
+
+    - name: Run the tests
+      run: dotnet test tests/Blazouter.Tests/Blazouter.Tests.csproj -c Release
+
   build:
     name: Build
     runs-on: windows-2022

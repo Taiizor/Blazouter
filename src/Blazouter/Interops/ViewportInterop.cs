@@ -53,8 +53,7 @@ namespace Blazouter.Interops
         /// </example>
         public async Task<Size> GetViewportSizeAsync()
         {
-            dynamic result = await jsRuntime.InvokeAsync<dynamic>("blazouterViewport.getViewportSize");
-            return new Size((int)result.width, (int)result.height);
+            return await jsRuntime.InvokeAsync<Size>("blazouterViewport.getViewportSize");
         }
 
         #endregion
@@ -85,8 +84,7 @@ namespace Blazouter.Interops
         /// <returns>The screen width and height.</returns>
         public async Task<Size> GetScreenSizeAsync()
         {
-            dynamic result = await jsRuntime.InvokeAsync<dynamic>("blazouterViewport.getScreenSize");
-            return new Size((int)result.width, (int)result.height);
+            return await jsRuntime.InvokeAsync<Size>("blazouterViewport.getScreenSize");
         }
 
         #endregion

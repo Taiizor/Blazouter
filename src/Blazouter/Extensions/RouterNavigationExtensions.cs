@@ -82,9 +82,9 @@ namespace Blazouter.Extensions
 
             // Build new query string starting with current parameters
             QueryStringBuilder builder = new();
-            foreach (KeyValuePair<string, string> kvp in currentParams)
+            foreach (string key in currentParams.Keys)
             {
-                builder.Add(kvp.Key, kvp.Value);
+                builder.AddRange(key, routerState.GetQueryValues(key));
             }
 
             // Apply updates
@@ -151,9 +151,9 @@ namespace Blazouter.Extensions
             QueryStringBuilder builder = new();
 
             // Add all parameters except the ones to remove
-            foreach (KeyValuePair<string, string> kvp in currentParams.Where(p => !keysToRemove.Contains(p.Key)))
+            foreach (string key in currentParams.Keys.Where(key => !keysToRemove.Contains(key)))
             {
-                builder.Add(kvp.Key, kvp.Value);
+                builder.AddRange(key, routerState.GetQueryValues(key));
             }
 
             string queryString = builder.Build();

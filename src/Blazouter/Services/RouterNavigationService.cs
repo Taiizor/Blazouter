@@ -1,3 +1,4 @@
+using Blazouter.Internal;
 using Blazouter.Interops;
 using Microsoft.AspNetCore.Components;
 
@@ -11,6 +12,10 @@ namespace Blazouter.Services
     /// RouterNavigationService wraps Blazor's NavigationManager with additional functionality tailored
     /// for Blazouter's routing system. It provides methods for navigating to routes, building query strings,
     /// and accessing current URI information.
+    /// </para>
+    /// <para>
+    /// Paths that start with a slash are relative to the application's base path: in an application hosted under
+    /// "/app", navigating to "/users" opens "/app/users".
     /// </para>
     /// <para>
     /// This service is registered as scoped, ensuring proper isolation in Blazor Server scenarios where
@@ -65,7 +70,7 @@ namespace Blazouter.Services
         /// </example>
         public void NavigateTo(string path, bool forceLoad = false)
         {
-            navigationManager.NavigateTo(path, forceLoad);
+            navigationManager.NavigateTo(RoutePaths.Resolve(navigationManager, path), forceLoad);
         }
 
         /// <summary>
@@ -108,42 +113,20 @@ namespace Blazouter.Services
         {
             string queryString = string.Join("&", queryParams.Select(kvp => $"{Uri.EscapeDataString(kvp.Key)}={Uri.EscapeDataString(kvp.Value)}"));
             string fullPath = string.IsNullOrEmpty(queryString) ? path : $"{path}?{queryString}";
-            navigationManager.NavigateTo(fullPath, forceLoad);
+            NavigateTo(fullPath, forceLoad);
         }
 
         /// <summary>
-        /// Attempts to navigate back in browser history.
+        /// Navigates to the current path. This does not go back in the browser history.
         /// </summary>
         /// <remarks>
-        /// <para>
-        /// <strong>Note:</strong> This is a placeholder implementation that navigates to the current path.
-        /// To enable proper browser back navigation, register <see cref="NavigationInterop"/> in your
-        /// service collection and use <see cref="GoBackAsync"/> instead.
-        /// </para>
-        /// <para>
-        /// For proper back navigation in production applications, consider implementing JavaScript interop
-        /// to call the browser's history.back() method, or maintain your own navigation stack in application state.
-        /// </para>
+        /// Going back requires JavaScript interop, which is asynchronous. Call <c>AddBlazouterInterop()</c> during
+        /// service registration and use <see cref="GoBackAsync"/> instead.
         /// </remarks>
-        /// <example>
-        /// Custom back navigation implementation pattern:
-        /// <code>
-        /// // In your JavaScript file
-        /// window.blazouterHelpers = {
-        ///     goBack: function() {
-        ///         window.history.back();
-        ///     }
-        /// };
-        /// 
-        /// // In your C# code
-        /// await JSRuntime.InvokeVoidAsync("blazouterHelpers.goBack");
-        /// </code>
-        /// </example>
+        [Obsolete("GoBack() does not go back in the browser history. Call AddBlazouterInterop() and use GoBackAsync() instead.")]
         public void GoBack()
         {
-            // Note: Browser back navigation requires JavaScript interop
-            // This is a placeholder - actual implementation would need JS interop
-            navigationManager.NavigateTo(routerState.CurrentPath);
+            NavigateTo(routerState.CurrentPath);
         }
 
         /// <summary>

@@ -18,8 +18,8 @@ namespace Blazouter.Interfaces
     /// <item><description>Wildcard routes</description></item>
     /// </list>
     /// <para>
-    /// Implementations of this interface must be thread-safe as they are registered as singletons
-    /// and may be called concurrently in server-side scenarios.
+    /// The default implementation is registered as a scoped service. An implementation that is registered as a
+    /// singleton instead must be thread-safe, because it is shared by all users in server-side scenarios.
     /// </para>
     /// </remarks>
     public interface IRouteMatcherService
@@ -40,7 +40,7 @@ namespace Blazouter.Interfaces
         /// <remarks>
         /// <para>
         /// The matching algorithm processes routes in the order they appear in the collection. The first
-        /// route that matches the path is returned. For routes with children, the algorithm recursively
+        /// route that matches the path is returned; routes that end in * are tried last. For routes with children, the algorithm recursively
         /// searches child routes to find the deepest match.
         /// </para>
         /// <para>

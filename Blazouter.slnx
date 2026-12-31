@@ -23,5 +23,10 @@
     <Project Path="src/Blazouter.Web/Blazouter.Web.csproj" />
     <Project Path="src/Blazouter.WebAssembly/Blazouter.WebAssembly.csproj" />
     <Project Path="src/Blazouter/Blazouter.csproj" />
+    <File Path="src/Directory.Build.props" />
+    <File Path="src/Directory.Build.targets" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Blazouter.Tests/Blazouter.Tests.csproj" />
   </Folder>
 </Solution>

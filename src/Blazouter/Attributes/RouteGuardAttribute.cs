@@ -1,4 +1,5 @@
 using Blazouter.Interfaces;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Blazouter.Attributes
 {
@@ -96,7 +97,7 @@ namespace Blazouter.Attributes
     /// <param name="guardType">The type of the route guard. Must implement IRouteGuard.</param>
     /// <exception cref="ArgumentNullException">Thrown when guardType is null.</exception>
     [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = true)]
-    public sealed class RouteGuardAttribute(Type guardType) : Attribute
+    public sealed class RouteGuardAttribute([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type guardType) : Attribute
     {
         /// <summary>
         /// Gets the type of the route guard.

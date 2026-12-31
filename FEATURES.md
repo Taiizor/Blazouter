@@ -19,7 +19,8 @@ Blazouter is a comprehensive routing library for Blazor applications, available 
 - Tested and verified working
 - Full hierarchical route structure support
 - Example: `/users` (parent) → `/users/:id` (child)
-- Unlimited nesting depth for complex route hierarchies
+- Unlimited nesting depth: every `RouterOutlet` renders the next level
+- Outer components keep their state when only an inner route changes
 - Parent routes with child routes using `RouterOutlet` component
 
 ### ✅ 2. Route Middleware
@@ -30,8 +31,10 @@ Blazouter is a comprehensive routing library for Blazor applications, available 
 - Pipeline execution pattern for before/after navigation logic
 - Middleware execute before guards in the navigation pipeline
 - Support for multiple middleware per route (executed in order)
+- Middleware of parent routes also runs for their children
+- `CancellationToken` that is cancelled when the user navigates elsewhere
 - Data sharing between middleware and components via context.Data
-- Middleware can be registered via dependency injection or created via Activator
+- Middleware can be registered via dependency injection or created automatically
 - Common use cases: logging, analytics, performance monitoring, data preloading, feature flags
 - Example middleware: LoggingMiddleware, TimingMiddleware, AnalyticsMiddleware, DataPreloadMiddleware
 
@@ -41,9 +44,12 @@ Blazouter is a comprehensive routing library for Blazor applications, available 
 - `GetRedirectPathAsync` for redirect on denied access
 - Example: `SampleAuthGuard` in the sample application
 - Support for multiple guards per route (executed in order)
+- Guards of parent routes also protect their children
+- Guards fail closed: a guard that throws or cannot be created blocks the page
+- `Router.RefreshAsync()` checks the guards of the current page again
 - Guards execute after middleware in the navigation pipeline
 - `IRouteGuard` interface for custom authentication/authorization logic
-- Guards can be registered via dependency injection or created via Activator
+- Guards can be registered via dependency injection or created automatically
 
 ### ✅ 4. Lazy Loading
 - Reduces initial bundle size
@@ -87,6 +93,9 @@ Blazouter is a comprehensive routing library for Blazor applications, available 
 - Query string parameter support
 - Support for nested route parameters
 - Path parameters using `:paramName` syntax
+- Typed parameters using `:paramName:int` syntax (int, long, guid, bool, double, decimal, datetime)
+- Catch-all routes using `*` at the end of a path
+- Optional binding to component parameters via `Router.BindRouteParameters`
 - Easy access via `RouterStateService.GetParam(key)`
 
 ### ✅ 8. Active Link State
@@ -94,6 +103,7 @@ Blazouter is a comprehensive routing library for Blazor applications, available 
 - Tested and verified working
 - Visual feedback for current route
 - Supports nested route active states
+- `aria-current="page"` for assistive technology
 - Automatic update on route changes
 - `ActiveClass` property for custom styling
 - `RouterLink` component with automatic active class
@@ -116,7 +126,8 @@ Blazouter is a comprehensive routing library for Blazor applications, available 
 - Automatic route discovery via assembly scanning
 - `AddAttributeRoutes()` extension for easy integration
 - `FromAttributes()` for pure attribute-based configuration
-- 9 attribute types: `[Route]`, `[RouteMiddleware]`, `[RouteGuard]`, `[RouteTransition]`, `[RouteLayout]`, `[RouteTitle]`, `[RouteData]`, `[RouteRedirect]`, `[RouteExact]`
+- 10 attribute types: `[Route]`, `[RouteMiddleware]`, `[RouteGuard]`, `[RouteTransition]`, `[RouteLayout]`, `[RouteTitle]`, `[RouteData]`, `[RouteRedirect]`, `[RouteExact]`, `[RouteCache]`
+- Specific routes come before general ones (`/users/new` before `/users/:id`)
 
 ### ✅ 11. Error Handling
 - Error event notifications
@@ -127,7 +138,8 @@ Blazouter is a comprehensive routing library for Blazor applications, available 
 - `ErrorContent` parameter in Router for custom error UI
 - `IRouterErrorHandler` interface for custom error handlers
 - Custom error handler registration via `AddBlazouterErrorHandler<T>()`
-- Error types: `ComponentLoadFailed`, `GuardRejected`, `NavigationFailed`, `InvalidRoute`, `MiddlewareExecution`
+- Error types: `ComponentLoading`, `GuardExecution`, `MiddlewareExecution`, `Unknown`
+- Default error UI without technical details; `Router.ShowErrorDetails` includes them
 
 ### ✅ 12. Query String Helpers and Utilities
 - Tested and verified working
@@ -222,7 +234,7 @@ Navigation link component that:
 - Supports exact matching
 - Applies active class to current route
 - Renders anchor tags with proper href
-- Handles click events for SPA navigation
+- Uses client-side navigation and still supports opening links in a new tab
 
 ### RouterOutlet
 Nested route renderer that:
@@ -278,7 +290,7 @@ Nested route renderer that:
 - Requires JavaScript module import for functionality
 
 ### RouteAttributeDiscoveryService
-- Supports all 8 route attributes
+- Supports all 10 route attributes
 - Reflection-based with trimming warnings
 - Converts attributes to RouteConfig objects
 - Static service for route discovery at startup
@@ -316,7 +328,7 @@ Nested route renderer that:
 - `GetQueryBoolOrNull()` - Parse nullable boolean
 - All methods use InvariantCulture for consistent parsing
 - `GetAllQueryParams()` - Get all parameters as dictionary
-- `GetQueryArray()` - Get multiple values for same parameter
+- `GetQueryArray()` - Get all values of a repeated parameter
 - `GetQueryGuid()`, `GetQueryGuidOrNull()` - Parse Guid parameters
 - `GetQueryEnum<T>()`, `GetQueryEnumOrNull<T>()` - Parse enum parameters
 - `GetQueryDateTime()`, `GetQueryDateTimeOrNull()` - Parse DateTime in ISO 8601 format

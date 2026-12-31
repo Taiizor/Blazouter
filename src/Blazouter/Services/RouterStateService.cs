@@ -3,11 +3,12 @@ using Blazouter.Models;
 namespace Blazouter.Services
 {
     /// <summary>
-    /// Manages the global router state and provides access to current route information.
+    /// Manages the router state of one user and provides access to current route information.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// RouterStateService is a singleton service that maintains the current route match and path.
+    /// RouterStateService is a scoped service that maintains the current route match and path. In Blazor Server
+    /// every circuit has its own instance, so users never see each other's route, parameters or query values.
     /// It provides a centralized location for components to access route information and subscribe
     /// to route change notifications.
     /// </para>
@@ -105,6 +106,11 @@ namespace Blazouter.Services
         public string CurrentPath { get; private set; } = "/";
 
         /// <summary>
+        /// Gets the data that middleware has stored for the current navigation.
+        /// </summary>
+        internal IReadOnlyDictionary<string, object>? MiddlewareData { get; private set; }
+
+        /// <summary>
         /// Updates the current route state and notifies all subscribers.
         /// </summary>
         /// <param name="route">The new route match, or null if no route matched.</param>
@@ -121,6 +127,12 @@ namespace Blazouter.Services
         /// </remarks>
         public void SetCurrentRoute(RouteMatch? route, string path)
         {
+            SetCurrentRoute(route, path, null);
+        }
+
+        internal void SetCurrentRoute(RouteMatch? route, string path, IReadOnlyDictionary<string, object>? middlewareData)
+        {
+            MiddlewareData = middlewareData;
             CurrentPath = path;
             CurrentRoute = route;
             OnRouteChanged?.Invoke(route);
@@ -213,6 +225,25 @@ namespace Blazouter.Services
                 return value;
             }
             return null;
+        }
+
+        /// <summary>
+        /// Retrieves every value of a repeated query parameter.
+        /// </summary>
+        /// <param name="key">The query parameter name.</param>
+        /// <returns>The values in the order in which they appear in the URL, or an empty array.</returns>
+        /// <example>
+        /// For the URL "/search?tag=a&amp;tag=b", <c>GetQueryValues("tag")</c> returns ["a", "b"].
+        /// </example>
+        public string[] GetQueryValues(string key)
+        {
+            if (CurrentRoute?.QueryValues.TryGetValue(key, out string[]? values) == true)
+            {
+                return values;
+            }
+
+            // Matches created by a custom IRouteMatcherService may only contain single values
+            return GetQuery(key) is string value ? [value] : [];
         }
     }
 }

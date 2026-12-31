@@ -1,4 +1,5 @@
 using Blazouter.Components;
+using Blazouter.Enums;
 using Blazouter.Models;
 using Blazouter.Services;
 using Microsoft.AspNetCore.Components;
@@ -80,6 +81,35 @@ namespace Blazouter.Tests.Infrastructure
         protected override void BuildRenderTree(RenderTreeBuilder builder)
         {
             builder.AddContent(0, $"[path={RouterState.CurrentPath} id={RouterState.GetParam("id")}]");
+        }
+    }
+
+    /// <summary>
+    /// Has a property of every type that URL parameters can be converted to.
+    /// </summary>
+    public class TypedPage : ComponentBase
+    {
+        [Parameter] public string? Text { get; set; }
+
+        [Parameter] public long Long { get; set; }
+
+        [Parameter] public Guid Guid { get; set; }
+
+        [Parameter] public bool Bool { get; set; }
+
+        [Parameter] public double Double { get; set; }
+
+        [Parameter] public decimal Decimal { get; set; }
+
+        [Parameter] public DateTime Date { get; set; }
+
+        [Parameter] public RouteTransition Enum { get; set; }
+
+        [Parameter] public int? Optional { get; set; }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.AddContent(0, FormattableString.Invariant($"[{Text}|{Long}|{Guid}|{Bool}|{Double}|{Decimal}|{Date:yyyy-MM-dd}|{Enum}|{Optional}]"));
         }
     }
 

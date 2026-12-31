@@ -43,7 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 -   A cascading `RouteMatch` for the components of every routing level
 -   Detection of redirect loops
 -   Support for `prefers-reduced-motion`
--   Automated tests, which run on every pull request
+-   Automated tests, including tests in a real browser, which run on every pull request
 
 ### Fixed
 
@@ -61,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 -   Routes with non-ASCII characters did not match
 -   Query values containing `=` or `?` were truncated, `+` was not decoded, and parameters without a value were ignored
 -   Links could not be opened in a new tab with Ctrl+click
+-   `GetQueryBool()` did not accept `on` and `off`, unlike `GetQueryBoolOrNull()`
 -   `GetScrollPositionAsync()`, `GetViewportSizeAsync()` and `GetScreenSizeAsync()` always threw an exception
 -   The transition of the previous page was applied to pages without a transition
 -   Cached matches were used after the routes had changed

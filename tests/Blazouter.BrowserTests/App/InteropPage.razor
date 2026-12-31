@@ -1,0 +1,49 @@
+@inject StorageInterop Storage
+@inject DocumentInterop Document
+@inject ViewportInterop Viewport
+@inject NavigationInterop Navigation
+
+<button id="run" @onclick="RunAsync">Run</button>
+<ul>
+    @foreach (string result in _results)
+    {
+        <li>@result</li>
+    }
+</ul>
+<div id="target" class="first" style="height: 3000px"></div>
+
+@code {
+    private readonly List<string> _results = [];
+
+    private sealed record Settings(string Theme, int Size);
+
+    private async Task RunAsync()
+    {
+        await Storage.SetLocalStorageAsync("settings", new Settings("dark", 2));
+        Add("local", await Storage.GetLocalStorageAsync<Settings>("settings"));
+        Add("local keys", string.Join(",", await Storage.GetLocalStorageKeysAsync()));
+        await Storage.RemoveLocalStorageAsync("settings");
+        Add("local removed", await Storage.GetLocalStorageAsync<Settings>("settings"));
+
+        await Storage.SetSessionStorageAsync("number", 5);
+        Add("session", await Storage.GetSessionStorageAsync<int>("number"));
+
+        Add("viewport", await Viewport.GetViewportSizeAsync());
+        Add("device", await Viewport.GetDeviceTypeAsync());
+
+        await Document.SetScrollPositionAsync(0, 300);
+        Add("scroll", await Document.GetScrollPositionAsync());
+        await Document.AddClassAsync("#target", "second");
+        Add("missing element", await Document.AddClassAsync("#missing", "second"));
+        await Document.SetMetaTagAsync("description", "from the test");
+        Add("meta", await Document.GetMetaTagAsync("description"));
+
+        await Navigation.ReplaceStateAsync(new { page = 2 }, "");
+        Add("state", await Navigation.GetStateAsync());
+        Add("path", await Navigation.GetPathnameAsync());
+        Add("query", string.Join(",", await Navigation.GetAllQueryParamsAsync()));
+        Add("done", true);
+    }
+
+    private void Add(string name, object? value) => _results.Add($"{name}: {value ?? "null"}");
+}

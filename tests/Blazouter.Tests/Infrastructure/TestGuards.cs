@@ -53,6 +53,18 @@ namespace Blazouter.Tests.Infrastructure
         }
     }
 
+    public class AsyncDisposableGuard : DenyingGuard, IAsyncDisposable
+    {
+        public static int Disposed;
+
+        public ValueTask DisposeAsync()
+        {
+            Interlocked.Increment(ref Disposed);
+            GC.SuppressFinalize(this);
+            return ValueTask.CompletedTask;
+        }
+    }
+
     /// <summary>
     /// Configurable middleware that is registered in dependency injection.
     /// </summary>

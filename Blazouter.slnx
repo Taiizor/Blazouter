@@ -27,6 +27,7 @@
     <File Path="src/Directory.Build.targets" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Blazouter.BrowserTests/Blazouter.BrowserTests.csproj" />
     <Project Path="tests/Blazouter.Tests/Blazouter.Tests.csproj" />
   </Folder>
 </Solution>

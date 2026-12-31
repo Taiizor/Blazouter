@@ -155,6 +155,8 @@ namespace Blazouter.Tests
         [InlineData("url=/x?y=1", "url", "/x?y=1")]
         [InlineData("tag=a&tag=b", "tag", "b")]
         [InlineData("", "missing", null)]
+        [InlineData("=x&&a=1", "a", "1")]
+        [InlineData("=x", "", null)]
         public void Parses_query_values(string query, string key, string? expected)
         {
             Assert.Equal(expected, Match($"/s?{query}", Route("/s"))!.Query.GetValueOrDefault(key));

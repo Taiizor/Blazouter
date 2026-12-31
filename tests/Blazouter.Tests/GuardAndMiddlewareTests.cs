@@ -1,4 +1,6 @@
 using Blazouter.Components;
+using Blazouter.Guards;
+using Blazouter.Interfaces;
 using Blazouter.Models;
 using Blazouter.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -78,8 +80,21 @@ namespace Blazouter.Tests
         public void Guards_created_by_the_router_are_disposed()
         {
             int disposed = DisposableGuard.Disposed;
+            int asyncDisposed = AsyncDisposableGuard.Disposed;
+
             Open("/s", Guarded<SecretPage>("/s", typeof(DisposableGuard)));
-            Assert.Equal(disposed + 1, DisposableGuard.Disposed);
+            Open("/t", Guarded<SecretPage>("/t", typeof(AsyncDisposableGuard)));
+
+            Assert.Equal((disposed + 1, asyncDisposed + 1), (DisposableGuard.Disposed, AsyncDisposableGuard.Disposed));
+        }
+
+        [Fact]
+        public void Registered_guards_are_not_disposed()
+        {
+            int disposed = DisposableGuard.Disposed;
+            Services.AddSingleton<DisposableGuard>();
+            Open("/s", Guarded<SecretPage>("/s", typeof(DisposableGuard)));
+            Assert.Equal(disposed, DisposableGuard.Disposed);
         }
 
         [Fact]
@@ -87,6 +102,36 @@ namespace Blazouter.Tests
         {
             IRenderedComponent<Router> router = Open("/admin/users", Guarded<ParentPage>("/admin", typeof(DenyingGuard), Route<SecretPage>("users")));
             Assert.DoesNotContain("[secret]", router.Markup);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void The_built_in_guard_redirects_to_the_login_page(bool isAuthenticated)
+        {
+            Services.AddSingleton(new AuthGuard(() => Task.FromResult(isAuthenticated)));
+
+            string markup = Open("/s", Guarded<SecretPage>("/s", typeof(AuthGuard)), Route<LoginPage>("/login")).Markup;
+
+            Assert.Contains(isAuthenticated ? "[secret]" : "[login]", markup);
+        }
+
+        [Fact]
+        public void The_built_in_guard_rejects_everyone_until_it_is_configured()
+        {
+            Assert.Contains("[login]", Open("/s", Guarded<SecretPage>("/s", typeof(AuthGuard)), Route<LoginPage>("/login")).Markup);
+        }
+
+        [Fact]
+        public void A_guard_without_a_redirect_path_leads_to_the_home_page()
+        {
+            Open("/s", Guarded<SecretPage>("/s", typeof(MinimalGuard)), Route<HomePage>("/"));
+            Assert.Equal("/", Navigation.Location);
+        }
+
+        private sealed class MinimalGuard : IRouteGuard
+        {
+            public Task<bool> CanActivateAsync(RouteMatch match) => Task.FromResult(false);
         }
 
         [Fact]
@@ -137,7 +182,7 @@ namespace Blazouter.Tests
         }
 
         [Fact]
-        public void Guards_and_middleware_run_once_per_navigation()
+        public async Task Guards_and_middleware_run_once_per_navigation()
         {
             int middlewareCalls = 0;
             _middleware.Handler = (_, next) =>
@@ -157,7 +202,7 @@ namespace Blazouter.Tests
             router.Render(parameters => parameters.Add(component => component.Routes, [copy]));
             Assert.Equal((1, 1), (_guard.Calls.Count, middlewareCalls));
 
-            router.InvokeAsync(() => Navigation.NavigateTo("/a?page=2"));
+            await router.InvokeAsync(() => Navigation.NavigateTo("/a?page=2"));
             Assert.Equal((2, 2), (_guard.Calls.Count, middlewareCalls));
         }
 
@@ -197,10 +242,10 @@ namespace Blazouter.Tests
         }
 
         [Fact]
-        public void A_rejected_navigation_keeps_the_previous_page()
+        public async Task A_rejected_navigation_keeps_the_previous_page()
         {
             IRenderedComponent<Router> router = Open("/a", Route<PageA>("/a"), Guarded<SecretPage>("/s", typeof(DenyingGuard)));
-            router.InvokeAsync(() => Navigation.NavigateTo("/s"));
+            await router.InvokeAsync(() => Navigation.NavigateTo("/s"));
             Assert.Contains("[a]", router.Markup);
         }
 
@@ -264,7 +309,7 @@ namespace Blazouter.Tests
         }
 
         [Fact]
-        public void Middleware_data_reaches_every_level_and_is_dropped_afterwards()
+        public async Task Middleware_data_reaches_every_level_and_is_dropped_afterwards()
         {
             _middleware.Handler = (context, next) =>
             {
@@ -278,14 +323,14 @@ namespace Blazouter.Tests
             Assert.Contains("&lt;parent:x&gt;", router.Markup);
             Assert.Contains("[id=0 shared=x]", router.Markup);
 
-            router.InvokeAsync(() => Navigation.NavigateTo("/plain"));
+            await router.InvokeAsync(() => Navigation.NavigateTo("/plain"));
             Assert.Contains("[id=0 shared=]", router.Markup);
         }
 
         [Theory]
         [InlineData("/a", "/b")]
         [InlineData("/p/1?data", "/p/1")]
-        public void A_reused_component_forgets_the_middleware_data_of_the_previous_page(string first, string second)
+        public async Task A_reused_component_forgets_the_middleware_data_of_the_previous_page(string first, string second)
         {
             _middleware.Handler = (context, next) =>
             {
@@ -303,7 +348,7 @@ namespace Blazouter.Tests
             IRenderedComponent<Router> router = Open(first, routes);
             Assert.Contains("[id=0 shared=x]", router.Markup);
 
-            router.InvokeAsync(() => Navigation.NavigateTo(second));
+            await router.InvokeAsync(() => Navigation.NavigateTo(second));
             Assert.Contains("[id=0 shared=]", router.Markup);
         }
 

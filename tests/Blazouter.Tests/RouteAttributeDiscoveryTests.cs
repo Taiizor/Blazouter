@@ -1,4 +1,6 @@
 using Blazouter.Attributes;
+using Blazouter.Enums;
+using Blazouter.Extensions;
 using Blazouter.Models;
 using Blazouter.Services;
 using Blazouter.Tests.Infrastructure;
@@ -27,8 +29,74 @@ namespace Blazouter.Tests
         }
     }
 
+    [Route("/complete")]
+    [RouteCache(false)]
+    [RouteExact]
+    [RouteTitle("Title")]
+    [RouteRedirect("/target")]
+    [RouteLayout(typeof(TestLayout))]
+    [RouteTransition(RouteTransition.Fade)]
+    [RouteGuard(typeof(TestGuard))]
+    [RouteGuard(typeof(SecondTestGuard))]
+    [RouteMiddleware(typeof(TestMiddleware))]
+    [RouteMiddleware(typeof(SecondTestMiddleware))]
+    public abstract class CompleteComponent() : TextPage("");
+
+    [Route("/plain")]
+    public abstract class PlainComponent() : TextPage("");
+
     public class RouteAttributeDiscoveryTests
     {
+        [Fact]
+        public void All_attributes_are_applied()
+        {
+            RouteConfig route = RouteAttributeDiscoveryService.FromType(typeof(CompleteComponent))!;
+
+            Assert.Equal(typeof(CompleteComponent), route.Component);
+            Assert.Equal("/complete", route.Path);
+            Assert.Equal("Title", route.Title);
+            Assert.Equal("/target", route.RedirectTo);
+            Assert.Equal(typeof(TestLayout), route.Layout);
+            Assert.Equal(RouteTransition.Fade, route.Transition);
+            Assert.True(route.Exact);
+            Assert.False(route.EnableCache);
+            Assert.Equal([typeof(TestGuard), typeof(SecondTestGuard)], route.Guards.OrderByDescending(type => type.Name));
+            Assert.Equal([typeof(TestMiddleware), typeof(SecondTestMiddleware)], route.Middleware.OrderByDescending(type => type.Name));
+        }
+
+        [Fact]
+        public void Missing_attributes_leave_the_defaults()
+        {
+            RouteConfig route = RouteAttributeDiscoveryService.FromType(typeof(PlainComponent))!;
+
+            Assert.Null(route.Title);
+            Assert.Null(route.RedirectTo);
+            Assert.Null(route.EnableCache);
+            Assert.False(route.Exact);
+            Assert.False(route.HasExplicitLayout);
+            Assert.Equal(RouteTransition.None, route.Transition);
+            Assert.Empty(route.Data);
+            Assert.Empty(route.Guards);
+            Assert.Empty(route.Middleware);
+        }
+
+        [Fact]
+        public void Components_without_a_route_are_ignored()
+        {
+            Assert.Null(RouteAttributeDiscoveryService.FromType(typeof(PageA)));
+            Assert.Throws<ArgumentNullException>(() => RouteAttributeDiscoveryService.FromType(null!));
+        }
+
+        [Fact]
+        public void Attribute_routes_can_be_combined_with_others()
+        {
+            List<RouteConfig> routes = [new() { Path = "/first" }];
+
+            Assert.Same(routes, routes.AddAttributeRoutes(typeof(RouteAttributeDiscoveryTests).Assembly));
+            Assert.Equal("/first", routes[0].Path);
+            Assert.Equal(RouteConfigExtensions.FromAttributes(typeof(RouteAttributeDiscoveryTests).Assembly).Count + 1, routes.Count);
+        }
+
         [Fact]
         public void Specific_routes_come_first()
         {

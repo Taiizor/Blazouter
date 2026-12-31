@@ -32,12 +32,12 @@ namespace Blazouter.Tests
         }
 
         [Fact]
-        public void Outer_components_survive_a_change_of_the_innermost_route()
+        public async Task Outer_components_survive_a_change_of_the_innermost_route()
         {
             IRenderedComponent<Router> router = Open("/p/m/a", NestedRoutes());
             int instances = MiddlePage.Instances;
 
-            router.InvokeAsync(() => Navigation.NavigateTo("/p/m/b"));
+            await router.InvokeAsync(() => Navigation.NavigateTo("/p/m/b"));
 
             Assert.Contains("[b]", router.Markup);
             Assert.DoesNotContain("[a]", router.Markup);
@@ -53,14 +53,14 @@ namespace Blazouter.Tests
         }
 
         [Fact]
-        public void A_child_without_a_transition_does_not_keep_the_previous_one()
+        public async Task A_child_without_a_transition_does_not_keep_the_previous_one()
         {
             RouteConfig animated = Route<PageA>("a");
             animated.Transition = RouteTransition.Fade;
             IRenderedComponent<Router> router = Open("/p/a", Route<ParentPage>("/p", animated, Route<PageB>("b")));
             Assert.Contains("transition-fade", router.Markup);
 
-            router.InvokeAsync(() => Navigation.NavigateTo("/p/b"));
+            await router.InvokeAsync(() => Navigation.NavigateTo("/p/b"));
             Assert.DoesNotContain("transition-", router.Markup);
         }
 

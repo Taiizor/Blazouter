@@ -31,9 +31,13 @@ Run the tests with:
 
 ```bash
 dotnet test tests/Blazouter.Tests/Blazouter.Tests.csproj
+dotnet test tests/Blazouter.BrowserTests/Blazouter.BrowserTests.csproj
 ```
 
-The tests use xUnit v3 and bUnit and run on .NET 10 and .NET 11, so both runtimes are needed. CI runs them on Linux and builds the whole solution in Release mode on Windows. `Blazouter.Hybrid` needs the MAUI workload, so it cannot be built on a plain Linux machine.
+- `Blazouter.Tests` uses xUnit v3 and bUnit and runs on .NET 10 and .NET 11, so both runtimes are needed. Behavior that does not depend on a browser belongs here
+- `Blazouter.BrowserTests` uses Playwright. It starts its own Blazor Server application and the WebAssembly sample. It needs Chromium, either from `playwright.ps1 install chromium` or from the path in the environment variable `BLAZOUTER_TEST_BROWSER`
+
+CI runs them on Linux and builds the whole solution in Release mode on Windows. `Blazouter.Hybrid` needs the MAUI workload, so it cannot be built on a plain Linux machine.
 
 ## SDK & Framework Requirements
 

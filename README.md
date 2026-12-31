@@ -1152,7 +1152,8 @@ Blazouter/
 │       ├── Extensions/            # MAUI integration (AddBlazouterSupport)
 │       └── Resources/             # Embedded resources
 ├── tests/
-│   └── Blazouter.Tests/           # Unit, component and prerendering tests
+│   ├── Blazouter.Tests/           # Unit, component and prerendering tests
+│   └── Blazouter.BrowserTests/    # Tests in a real browser with Playwright
 └── samples/
     ├── Blazouter.Server.Sample/       # Server sample app
     ├── Blazouter.WebAssembly.Sample/  # WebAssembly sample app
@@ -1165,7 +1166,13 @@ Blazouter/
 ## 🧪 Running the Tests
 
 ```bash
+# Unit, component and prerendering tests
 dotnet test tests/Blazouter.Tests/Blazouter.Tests.csproj
+
+# Browser tests; the second command downloads Chromium and is only needed once
+dotnet build tests/Blazouter.BrowserTests/Blazouter.BrowserTests.csproj
+pwsh tests/Blazouter.BrowserTests/bin/Debug/net10.0/playwright.ps1 install chromium
+dotnet test tests/Blazouter.BrowserTests/Blazouter.BrowserTests.csproj
 ```
 
 ## 🎮 Running the Samples

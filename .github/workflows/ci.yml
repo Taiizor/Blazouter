@@ -27,6 +27,32 @@ jobs:
     - name: Run the tests
       run: dotnet test tests/Blazouter.Tests/Blazouter.Tests.csproj -c Release
 
+  browser-test:
+    name: Browser test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: |
+          10.0.x
+          11.0.x
+
+    - name: Build the tests
+      run: dotnet build tests/Blazouter.BrowserTests/Blazouter.BrowserTests.csproj -c Release
+
+    - name: Install Chromium
+      run: pwsh tests/Blazouter.BrowserTests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+
+    - name: Run the tests
+      run: dotnet test tests/Blazouter.BrowserTests/Blazouter.BrowserTests.csproj -c Release --no-build
+
   build:
     name: Build
     runs-on: windows-2022

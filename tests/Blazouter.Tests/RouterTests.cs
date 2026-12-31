@@ -1,5 +1,6 @@
 using Blazouter.Components;
 using Blazouter.Enums;
+using Blazouter.Extensions;
 using Blazouter.Models;
 using Blazouter.Tests.Infrastructure;
 using Microsoft.AspNetCore.Components;
@@ -28,12 +29,12 @@ namespace Blazouter.Tests
         }
 
         [Fact]
-        public void Renders_the_matched_page_and_the_not_found_content()
+        public async Task Renders_the_matched_page_and_the_not_found_content()
         {
             IRenderedComponent<Router> router = Open("/a", parameters => parameters.Add(component => component.NotFound, "nothing here"), Route<PageA>("/a"));
             Assert.Contains("[a]", router.Markup);
 
-            router.InvokeAsync(() => Navigation.NavigateTo("/unknown"));
+            await router.InvokeAsync(() => Navigation.NavigateTo("/unknown"));
             Assert.Contains("nothing here", router.Markup);
             Assert.Equal("/unknown", RouterState.CurrentPath);
         }
@@ -45,14 +46,14 @@ namespace Blazouter.Tests
         }
 
         [Fact]
-        public void Works_below_a_base_path()
+        public async Task Works_below_a_base_path()
         {
             UseBaseUri("http://localhost/app/");
 
             IRenderedComponent<Router> router = Open("users/5", Route<StatePage>("/users/:id"), new RouteConfig { Path = "/old", RedirectTo = "/users/7" });
             Assert.Contains("[path=/users/5 id=5]", router.Markup);
 
-            router.InvokeAsync(() => Navigation.NavigateTo("old"));
+            await router.InvokeAsync(() => Navigation.NavigateTo("old"));
             Assert.Equal("/app/users/7", Navigation.Location);
         }
 
@@ -68,11 +69,11 @@ namespace Blazouter.Tests
         }
 
         [Fact]
-        public void Loads_unknown_links_from_the_server()
+        public async Task Loads_unknown_links_from_the_server()
         {
             IRenderedComponent<Router> router = Open("/a", Route<PageA>("/a"));
 
-            router.InvokeAsync(() => Navigation.ClickLink("/download.zip"));
+            await router.InvokeAsync(() => Navigation.ClickLink("/download.zip"));
 
             (string uri, NavigationOptions options) = Assert.Single(Navigation.History);
             Assert.Equal("http://localhost/download.zip", uri);
@@ -110,14 +111,14 @@ namespace Blazouter.Tests
         }
 
         [Fact]
-        public void Lazy_routes_with_the_same_path_below_different_parents_load_their_own_component()
+        public async Task Lazy_routes_with_the_same_path_below_different_parents_load_their_own_component()
         {
             IRenderedComponent<Router> router = Open("/x/1",
                 Route<ParentPage>("/x", Lazy(":id", () => Task.FromResult(typeof(PageA)))),
                 Route<ParentPage>("/y", Lazy(":id", () => Task.FromResult(typeof(PageB)))));
             Assert.Contains("[a]", router.Markup);
 
-            router.InvokeAsync(() => Navigation.NavigateTo("/y/1"));
+            await router.InvokeAsync(() => Navigation.NavigateTo("/y/1"));
             Assert.Contains("[b]", router.Markup);
         }
 
@@ -139,7 +140,7 @@ namespace Blazouter.Tests
         }
 
         [Fact]
-        public void Lazy_components_are_loaded_once()
+        public async Task Lazy_components_are_loaded_once()
         {
             int loads = 0;
             TaskCompletionSource<Type> completion = new();
@@ -150,21 +151,21 @@ namespace Blazouter.Tests
             }));
 
             // Leaving and returning while the component is still loading must not load it again
-            router.InvokeAsync(() => Navigation.NavigateTo("/lazy"));
+            await router.InvokeAsync(() => Navigation.NavigateTo("/lazy"));
             Assert.Contains("Loading...", router.Markup);
-            router.InvokeAsync(() => Navigation.NavigateTo("/"));
-            router.InvokeAsync(() => Navigation.NavigateTo("/lazy"));
-            router.InvokeAsync(() => completion.SetResult(typeof(PageA)));
+            await router.InvokeAsync(() => Navigation.NavigateTo("/"));
+            await router.InvokeAsync(() => Navigation.NavigateTo("/lazy"));
+            await router.InvokeAsync(() => completion.SetResult(typeof(PageA)));
             router.WaitForAssertion(() => Assert.Contains("[a]", router.Markup));
 
-            router.InvokeAsync(() => Navigation.NavigateTo("/"));
-            router.InvokeAsync(() => Navigation.NavigateTo("/lazy"));
+            await router.InvokeAsync(() => Navigation.NavigateTo("/"));
+            await router.InvokeAsync(() => Navigation.NavigateTo("/lazy"));
             Assert.Contains("[a]", router.Markup);
             Assert.Equal(1, loads);
         }
 
         [Fact]
-        public void OnNavigateAsync_can_add_assemblies_and_runs_once_per_path()
+        public async Task OnNavigateAsync_can_add_assemblies_and_runs_once_per_path()
         {
             List<string> paths = [];
             List<System.Reflection.Assembly> assemblies = [];
@@ -180,7 +181,7 @@ namespace Blazouter.Tests
                 }));
             Assert.Contains("Loading...", router.Markup);
 
-            router.InvokeAsync(completion.SetResult);
+            await router.InvokeAsync(completion.SetResult);
             router.WaitForAssertion(() => Assert.Contains("[new]", router.Markup));
             Assert.Equal(["/discovered/new"], paths);
         }
@@ -206,37 +207,81 @@ namespace Blazouter.Tests
         }
 
         [Fact]
+        public void Url_parameters_are_converted_to_the_type_of_the_property()
+        {
+            RouteConfig route = Route<TypedPage>("/:text/:long/:guid/:bool/:double/:decimal/:date/:enum/:optional");
+
+            Assert.Contains("[a b|9999999999|3f2504e0-4f89-11d3-9a0c-0305e82c3301|True|1.5|2.5|2026-12-31|Fade|7]", Open(
+                "/a%20b/9999999999/3f2504e0-4f89-11d3-9a0c-0305e82c3301/true/1.5/2.5/2026-12-31/fade/7",
+                parameters => parameters.Add(router => router.BindRouteParameters, true), route).Markup);
+        }
+
+        [Fact]
         public void Url_parameters_that_cannot_be_converted_are_not_bound()
         {
             Assert.Contains("[id=0 shared=]", Open("/users/abc", parameters => parameters.Add(router => router.BindRouteParameters, true), Route<DataPage>("/users/:id")).Markup);
         }
 
         [Fact]
-        public void A_page_without_a_transition_does_not_keep_the_previous_one()
+        public async Task A_page_without_a_transition_does_not_keep_the_previous_one()
         {
             RouteConfig animated = Route<PageA>("/a");
             animated.Transition = RouteTransition.Fade;
             IRenderedComponent<Router> router = Open("/a", animated, Route<PageB>("/b"));
             Assert.Contains("transition-fade", router.Markup);
 
-            router.InvokeAsync(() => Navigation.NavigateTo("/b"));
+            await router.InvokeAsync(() => Navigation.NavigateTo("/b"));
             Assert.DoesNotContain("transition-", router.Markup);
         }
 
         [Fact]
-        public void Layouts_can_be_overridden_and_disabled()
+        public void Transitions_can_be_disabled()
+        {
+            RouteConfig route = Route<ParentPage>("/p", Route<PageA>("a"));
+            route.Transition = RouteTransition.Fade;
+
+            Assert.DoesNotContain("transition-", Open("/p/a", parameters => parameters.Add(router => router.EnableTransitions, false), route).Markup);
+        }
+
+        [Fact]
+        public void Every_transition_has_a_style()
+        {
+            foreach (string file in new[] { "blazouter.css", "blazouter.min.css" })
+            {
+                string css = File.ReadAllText(Path.Combine(InteropTests.GetLibraryPath("wwwroot"), file));
+
+                foreach (RouteTransition transition in Enum.GetValues<RouteTransition>().Where(value => value != RouteTransition.None))
+                {
+                    Assert.Matches($@"\.transition-{transition.ToCssClass()}\s*\{{\s*animation", css);
+                }
+            }
+
+            Assert.Empty(RouteTransition.None.ToCssClass());
+        }
+
+        [Fact]
+        public void Custom_loading_content_is_used()
+        {
+            string markup = Open("/lazy", parameters => parameters.Add(router => router.Loading, "please wait"), Lazy("/lazy", () => new TaskCompletionSource<Type>().Task)).Markup;
+
+            Assert.Contains("please wait", markup);
+            Assert.DoesNotContain("Loading...", markup);
+        }
+
+        [Fact]
+        public async Task Layouts_can_be_overridden_and_disabled()
         {
             RouteConfig withoutLayout = Route<PageB>("/b");
             withoutLayout.Layout = null;
             IRenderedComponent<Router> router = Open("/a", parameters => parameters.Add(component => component.DefaultLayout, typeof(TestLayout)), Route<PageA>("/a"), withoutLayout);
             Assert.Contains("{layout}", router.Markup);
 
-            router.InvokeAsync(() => Navigation.NavigateTo("/b"));
+            await router.InvokeAsync(() => Navigation.NavigateTo("/b"));
             Assert.DoesNotContain("{layout}", router.Markup);
         }
 
         [Fact]
-        public void The_title_of_the_innermost_route_is_applied()
+        public async Task The_title_of_the_innermost_route_is_applied()
         {
             RouteConfig child = Route<PageA>("c");
             child.Title = "Child";
@@ -247,7 +292,7 @@ namespace Blazouter.Tests
             IRenderedComponent<Router> router = Open("/p/c", parent, Route<TitledPage>("/own"));
             Assert.Equal("Child", head.Find("title").TextContent);
 
-            router.InvokeAsync(() => Navigation.NavigateTo("/p/untitled"));
+            await router.InvokeAsync(() => Navigation.NavigateTo("/p/untitled"));
             Assert.Equal("Parent", head.Find("title").TextContent);
         }
 
@@ -330,7 +375,10 @@ namespace Blazouter.Tests
                 ];
             }));
 
-            await Task.Delay(200, TestContext.Current.CancellationToken);
+            app.WaitForAssertion(() => Assert.Contains("Routing Error", app.Markup));
+
+            // The handler has rendered the parent by now. Rendering it again must not navigate either.
+            app.Render();
             Assert.Equal((1, 1), (loads, app.Instance.Errors));
         }
 

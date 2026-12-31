@@ -41,6 +41,8 @@ dotnet build
 
 # Run the tests
 dotnet test tests/Blazouter.Tests/Blazouter.Tests.csproj
+# The browser tests need Chromium, see "Running the Tests" in README.md
+dotnet test tests/Blazouter.BrowserTests/Blazouter.BrowserTests.csproj
 
 # Run a sample application (choose one):
 # For Server sample:

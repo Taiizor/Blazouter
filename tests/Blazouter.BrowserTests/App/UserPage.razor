@@ -1,0 +1,8 @@
+@inject RouterStateService RouterState
+
+<h1>user @RouterState.GetParam("id")</h1>
+<button id="render" @onclick="() => _renders++">@_renders</button>
+
+@code {
+    private int _renders;
+}

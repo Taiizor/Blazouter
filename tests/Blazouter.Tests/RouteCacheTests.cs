@@ -1,6 +1,9 @@
+using Blazouter.Extensions;
+using Blazouter.Interfaces;
 using Blazouter.Models;
 using Blazouter.Services;
 using Blazouter.Tests.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Blazouter.Tests
 {
@@ -75,6 +78,71 @@ namespace Blazouter.Tests
             cache.Clear();
             statistics = cache.GetStatistics();
             Assert.Equal((0, 0, 0, 0), (statistics.TotalRequests, statistics.CacheHits, statistics.CacheMisses, statistics.RouteMatchCacheSize));
+        }
+
+        [Fact]
+        public async Task Entries_expire()
+        {
+            RouteCacheService cache = new(new CacheOptions { RouteMatchCacheTTLSeconds = 1 });
+            cache.CacheRouteMatch("/a", NewMatch());
+            Assert.NotNull(cache.GetCachedRouteMatch("/a"));
+
+            await Task.Delay(1100, TestContext.Current.CancellationToken);
+
+            Assert.Null(cache.GetCachedRouteMatch("/a"));
+            Assert.Equal(0, cache.GetStatistics().RouteMatchCacheSize);
+        }
+
+        [Fact]
+        public void Each_cache_can_be_disabled()
+        {
+            RouteCacheService cache = new(new CacheOptions { EnableRouteMatchCache = false, EnableComponentTypeCache = false });
+            cache.CacheRouteMatch("/a", NewMatch());
+            cache.CacheComponentType("/a", typeof(PageA));
+
+            Assert.Null(cache.GetCachedRouteMatch("/a"));
+            Assert.Null(cache.GetCachedComponentType("/a"));
+        }
+
+        [Fact]
+        public void Matches_can_be_invalidated()
+        {
+            RouteCacheService cache = new(new CacheOptions());
+            cache.CacheRouteMatch("/a", NewMatch());
+            cache.CacheRouteMatch("/b", NewMatch());
+
+            cache.InvalidateRouteMatch("/a");
+            cache.InvalidateRouteMatch("/missing");
+
+            Assert.Null(cache.GetCachedRouteMatch("/a"));
+            Assert.NotNull(cache.GetCachedRouteMatch("/b"));
+        }
+
+        [Fact]
+        public void Formats_statistics()
+        {
+            RouteCacheService cache = new(new CacheOptions { EnableStatistics = true });
+            Assert.Equal(0, cache.GetStatistics().HitRate);
+
+            cache.GetCachedRouteMatch("/a");
+            cache.CacheRouteMatch("/a", NewMatch());
+            cache.GetCachedRouteMatch("/a");
+            cache.CacheComponentType("/a", typeof(PageA));
+
+            Assert.Equal(50, cache.GetStatistics().HitRate);
+            string text = cache.GetFormattedStatistics();
+            Assert.Contains("Total Requests: 2", text);
+            Assert.Contains("Component Cache Size: 1", text);
+        }
+
+        [Fact]
+        public void Options_reach_the_cache()
+        {
+            using ServiceProvider services = new ServiceCollection().AddBlazouter(options => options.MaxRouteMatchCacheSize = 0).BuildServiceProvider();
+            using IServiceScope scope = services.CreateScope();
+            scope.ServiceProvider.GetRequiredService<IRouteMatcherService>().MatchRoute("/x", [new() { Path = "/x" }]);
+
+            Assert.Equal(0, scope.ServiceProvider.GetRequiredService<IRouteCacheService>().GetStatistics().RouteMatchCacheSize);
         }
 
         [Fact]

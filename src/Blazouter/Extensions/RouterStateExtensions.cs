@@ -153,7 +153,7 @@ namespace Blazouter.Extensions
         /// <param name="defaultValue">The default value to return if parsing fails or the parameter is missing.</param>
         /// <returns>The parsed boolean value, or the default value if parsing fails.</returns>
         /// <remarks>
-        /// Accepts "true", "false", "1", "0", "yes", "no" (case-insensitive).
+        /// Accepts "true", "false", "1", "0", "yes", "no", "on", "off" (case-insensitive).
         /// </remarks>
         /// <example>
         /// <code>
@@ -162,21 +162,7 @@ namespace Blazouter.Extensions
         /// </example>
         public static bool GetQueryBool(this RouterStateService routerState, string key, bool defaultValue = false)
         {
-            string? value = routerState.GetQuery(key);
-
-            if (string.IsNullOrEmpty(value))
-            {
-                return defaultValue;
-            }
-
-            // Support common boolean representations
-            value = value.ToLowerInvariant();
-            return value switch
-            {
-                "true" or "1" or "yes" => true,
-                "false" or "0" or "no" => false,
-                _ => defaultValue
-            };
+            return routerState.GetQueryBoolOrNull(key) ?? defaultValue;
         }
 
         /// <summary>

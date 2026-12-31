@@ -51,6 +51,32 @@ namespace Blazouter.Tests
             Assert.Equal("_top", link.Find("a").GetAttribute("target"));
         }
 
+        [Theory]
+        [InlineData("/users", "nav-link current")]
+        [InlineData("/other", "nav-link")]
+        public void Combines_the_classes(string currentPath, string expected)
+        {
+            RouterState.SetCurrentRoute(null, currentPath);
+            IRenderedComponent<RouterLink> link = Render<RouterLink>(parameters => parameters
+                .Add(component => component.Href, "/users")
+                .Add(component => component.Class, "nav-link")
+                .Add(component => component.ActiveClass, "current")
+                .AddChildContent("Users"));
+
+            Assert.Equal(expected, link.Find("a").ClassName);
+            Assert.Equal("Users", link.Find("a").TextContent.Trim());
+        }
+
+        [Fact]
+        public async Task Follows_the_current_route()
+        {
+            IRenderedComponent<RouterLink> link = Render<RouterLink>(parameters => parameters.Add(component => component.Href, "/users"));
+            Assert.DoesNotContain("active", link.Find("a").ClassList);
+
+            await link.InvokeAsync(() => RouterState.SetCurrentRoute(null, "/users"));
+            link.WaitForAssertion(() => Assert.Contains("active", link.Find("a").ClassList));
+        }
+
         [Fact]
         public void Additional_attributes_take_precedence()
         {

@@ -372,7 +372,7 @@ Nested route renderer that:
 - Fluent query string building with automatic URL encoding
 - CSS animations included (blazouter.css, blazouter.min.css)
 - All routing components (Router, RouterLink, RouterOutlet)
-- Multi-framework support (net8.0, net9.0, net10.0)
+- Multi-framework support (net8.0, net9.0, net10.0, net11.0)
 - Type-safe query parameter parsing with 15+ extension methods
 - Navigation services (RouterNavigationService, RouterStateService)
 - Route guards interface (IRouteGuard, AuthGuard base implementation)

@@ -61,10 +61,10 @@ Blazouter provides specialized packages for each Blazor hosting model:
 
 | Package | Description | Target Frameworks |
 |---------|-------------|-------------------|
-| **[Blazouter](https://www.nuget.org/packages/Blazouter/)** | Core routing library | net8.0, net9.0, net10.0 |
-| **[Blazouter.Server](https://www.nuget.org/packages/Blazouter.Server/)** | Blazor Server extensions | net8.0, net9.0, net10.0 |
-| **[Blazouter.Hybrid](https://www.nuget.org/packages/Blazouter.Hybrid/)** | Blazor Hybrid/MAUI extensions | net10.0 (iOS, Android, macOS, Windows) |
-| **[Blazouter.WebAssembly](https://www.nuget.org/packages/Blazouter.WebAssembly/)** | Blazor WebAssembly extensions | net8.0, net9.0, net10.0 |
+| **[Blazouter](https://www.nuget.org/packages/Blazouter/)** | Core routing library | net8.0, net9.0, net10.0, net11.0 |
+| **[Blazouter.Server](https://www.nuget.org/packages/Blazouter.Server/)** | Blazor Server extensions | net8.0, net9.0, net10.0, net11.0 |
+| **[Blazouter.Hybrid](https://www.nuget.org/packages/Blazouter.Hybrid/)** | Blazor Hybrid/MAUI extensions | net10.0, net11.0 (iOS, Android, macOS, Windows) |
+| **[Blazouter.WebAssembly](https://www.nuget.org/packages/Blazouter.WebAssembly/)** | Blazor WebAssembly extensions | net8.0, net9.0, net10.0, net11.0 |
 
 > **Note:** The `Blazouter.Web` package has been deprecated. For Blazor Web Applications, use `Blazouter.Server` for the server project and `Blazouter.WebAssembly` for the client project.
 
@@ -1212,7 +1212,7 @@ This project is licensed under the MIT License.
 
 ## 📊 Project Stats
 
-- **Supported .NET versions**: .NET 8.0, 9.0, 10.0
+- **Supported .NET versions**: .NET 8.0, 9.0, 10.0, 11.0
 - **Platforms**: Blazor WebAssembly, Blazor Server, Blazor Hybrid (MAUI)
 - **License**: MIT
 - **Packages**:

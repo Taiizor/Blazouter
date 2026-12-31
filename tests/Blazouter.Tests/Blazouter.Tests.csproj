@@ -4,9 +4,10 @@
         <OutputType>Exe</OutputType>
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>
+        <NoWarn>$(NoWarn);BL0016</NoWarn>
         <LangVersion>preview</LangVersion>
         <ImplicitUsings>enable</ImplicitUsings>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
         <RootNamespace>Blazouter.Tests</RootNamespace>
     </PropertyGroup>
 
@@ -16,7 +17,8 @@
         <PackageReference Include="xunit.v3" Version="3.2.2" />
         <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
-        <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
+        <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
+        <PackageReference Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.AspNetCore.TestHost" Version="11.0.1" />
     </ItemGroup>
 
     <ItemGroup>

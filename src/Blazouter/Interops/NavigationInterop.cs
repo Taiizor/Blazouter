@@ -1,4 +1,5 @@
 using Microsoft.JSInterop;
+using System.Text.Json;
 
 namespace Blazouter.Interops
 {
@@ -101,7 +102,7 @@ namespace Blazouter.Interops
         /// <returns>The current state object.</returns>
         public async Task<object?> GetStateAsync()
         {
-            return await jsRuntime.InvokeAsync<object?>("blazouterNavigation.getState");
+            return await jsRuntime.InvokeAsync<JsonElement?>("blazouterNavigation.getState");
         }
 
         /// <summary>

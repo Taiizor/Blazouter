@@ -33,15 +33,15 @@ Run the tests with:
 dotnet test tests/Blazouter.Tests/Blazouter.Tests.csproj
 ```
 
-The tests use xUnit v3 and bUnit and need the .NET 10 runtime. CI runs them on Linux and builds the whole solution in Release mode on Windows. `Blazouter.Hybrid` needs the MAUI workload, so it cannot be built on a plain Linux machine.
+The tests use xUnit v3 and bUnit and run on .NET 10 and .NET 11, so both runtimes are needed. CI runs them on Linux and builds the whole solution in Release mode on Windows. `Blazouter.Hybrid` needs the MAUI workload, so it cannot be built on a plain Linux machine.
 
 ## SDK & Framework Requirements
 
 - `global.json` pins to .NET SDK 11.0.x (with rollForward: latestMajor)
-- Core library (`Blazouter`) multi-targets: net8.0, net9.0, net10.0
-- `Blazouter.Server` and `Blazouter.Web` target: net8.0, net9.0, net10.0
-- `Blazouter.WebAssembly` targets: net8.0, net9.0, net10.0
-- `Blazouter.Hybrid` targets: net10.0 (iOS, Android, macOS, Windows via MAUI)
+- Core library (`Blazouter`) multi-targets: net8.0, net9.0, net10.0, net11.0
+- `Blazouter.Server` and `Blazouter.Web` target: net8.0, net9.0, net10.0, net11.0
+- `Blazouter.WebAssembly` targets: net8.0, net9.0, net10.0, net11.0
+- `Blazouter.Hybrid` targets: net10.0 and net11.0 (iOS, Android, macOS, Windows via MAUI)
 - All projects use `LangVersion=preview` and `Nullable=enable`
 
 ## Architecture

@@ -92,6 +92,15 @@ namespace Blazouter.Tests
             Assert.Equal(new ViewportInterop.Size(1280, 720), await new ViewportInterop(js).GetScreenSizeAsync());
         }
 
+        [Theory]
+        [InlineData("""{ "page": 2 }""", 2)]
+        [InlineData("null", null)]
+        public async Task Interop_reads_the_history_state(string json, int? expected)
+        {
+            object? state = await new NavigationInterop(new TestJSRuntime(json)).GetStateAsync();
+            Assert.Equal(expected, state is JsonElement element ? element.GetProperty("page").GetInt32() : null);
+        }
+
         /// <summary>
         /// Deserializes a fixed result in the same way as Blazor.
         /// </summary>

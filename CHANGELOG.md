@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+-   **.NET 11**: All packages support .NET 11, including `Blazouter.Hybrid` with .NET MAUI 11. On Mac Catalyst, .NET 11 requires at least version 17.0
 -   `Router.RefreshAsync()` to check the guards of the current page again
 -   `Router.BindRouteParameters` to pass URL parameters to component parameters of the same name
 -   `Router.ShowErrorDetails` to show exception messages during development

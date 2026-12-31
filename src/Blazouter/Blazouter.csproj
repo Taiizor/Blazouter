@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <RootNamespace>Blazouter</RootNamespace>
-        <TargetFrameworks>net6.0;net7.0;net8.0;net9.0;net10.0</TargetFrameworks>
+        <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
     </PropertyGroup>
 
     <PropertyGroup>
@@ -15,8 +15,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Condition="$(TargetFramework.StartsWith('net6'))" Include="Microsoft.AspNetCore.Components.Web" Version="6.0.36" />
-        <PackageReference Condition="$(TargetFramework.StartsWith('net7'))" Include="Microsoft.AspNetCore.Components.Web" Version="7.0.20" />
         <PackageReference Condition="$(TargetFramework.StartsWith('net8'))" Include="Microsoft.AspNetCore.Components.Web" Version="8.0.34" />
         <PackageReference Condition="$(TargetFramework.StartsWith('net9'))" Include="Microsoft.AspNetCore.Components.Web" Version="9.0.23" />
         <PackageReference Condition="$(TargetFramework.StartsWith('net10'))" Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />

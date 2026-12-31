@@ -488,7 +488,6 @@ app.Run();
 | Server Rendering | ✅ | ❌ | ✅ |
 | Client Rendering | ❌ | ✅ | ✅ |
 | Auto Mode | ❌ | ❌ | ✅ |
-| .NET 6-7 | ✅ | ✅ | ❌ |
 | .NET 8+ | ✅ | ✅ | ✅ |
 | Best For | Server-only apps | Client-only apps | Hybrid/Modern apps |
 

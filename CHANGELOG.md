@@ -5,10 +5,11 @@ All notable changes to Blazouter will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0] - Unreleased
 
 ### ⚠️ Breaking Changes
 
+-   **.NET 6 and .NET 7 are no longer supported**: Microsoft has ended support for both. Applications on these versions stay on 1.0.14 and do not receive the fixes below, so upgrade to .NET 8 or later
 -   **Services are isolated per user**: `RouterStateService`, `IRouteCacheService` and `IRouteMatcherService` are now registered as scoped instead of singleton services
     -   Singleton services can no longer inject them; make those services scoped as well
     -   Cache statistics describe the current user instead of the whole server
@@ -42,13 +43,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 -   Detection of redirect loops
 -   Support for `prefers-reduced-motion`
 -   Automated tests, which run on every pull request
--   **WASM Assembly Lazy Loading**: Support for lazy-loading Razor Class Library (RCL) assemblies in Blazor WebAssembly
-    -   `OnNavigateAsync` parameter on Router component for intercepting navigation and loading assemblies on demand
-    -   `AdditionalAssemblies` parameter on Router component for registering dynamically loaded assemblies for route discovery
-    -   `BlazouterNavigationContext` model providing navigation path and cancellation token to the callback
-    -   Cancellation support for in-flight `OnNavigateAsync` callbacks when rapid navigation occurs
-    -   Path-based guard preventing redundant `OnNavigateAsync` invocations during render cycles
-    -   New `Blazouter.LazyModule.Sample` project demonstrating lazy-loaded RCL assembly usage
 
 ### Fixed
 
@@ -84,6 +78,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Deprecated
 
 -   `RouterNavigationService.GoBack()`, which never went back in the browser history. Use `GoBackAsync()` instead
+
+## [1.0.14] - 2026-04-06
+
+### Added
+
+-   **WASM Assembly Lazy Loading**: Support for lazy-loading Razor Class Library (RCL) assemblies in Blazor WebAssembly
+    -   `OnNavigateAsync` parameter on Router component for intercepting navigation and loading assemblies on demand
+    -   `AdditionalAssemblies` parameter on Router component for registering dynamically loaded assemblies for route discovery
+    -   `BlazouterNavigationContext` model providing navigation path and cancellation token to the callback
+    -   Cancellation support for in-flight `OnNavigateAsync` callbacks when rapid navigation occurs
+    -   Path-based guard preventing redundant `OnNavigateAsync` invocations during render cycles
+    -   New `Blazouter.LazyModule.Sample` project demonstrating lazy-loaded RCL assembly usage
 
 ## [1.0.13] - 2025-12-23
 
@@ -394,6 +400,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 -   FEATURES.md detailing all capabilities
 -   Sample application demonstrating key features
 
+[2.0.0]: https://github.com/Taiizor/Blazouter/compare/v1.0.14...v2.0.0
+[1.0.14]: https://github.com/Taiizor/Blazouter/compare/v1.0.13...v1.0.14
 [1.0.13]: https://github.com/Taiizor/Blazouter/compare/v1.0.12...v1.0.13
 [1.0.12]: https://github.com/Taiizor/Blazouter/compare/v1.0.11...v1.0.12
 [1.0.11]: https://github.com/Taiizor/Blazouter/compare/v1.0.10...v1.0.11

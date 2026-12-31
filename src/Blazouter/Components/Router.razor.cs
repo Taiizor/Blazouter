@@ -591,17 +591,10 @@ namespace Blazouter.Components
                     }
                 });
             }
-#if NET8_0_OR_GREATER
             catch (Exception ex)
             {
                 await DispatchExceptionAsync(ex);
             }
-#else
-            catch (ObjectDisposedException)
-            {
-                // The user has left while the navigation was running
-            }
-#endif
         }
 
         private bool HasInputChanged()

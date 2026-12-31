@@ -38,9 +38,9 @@ The tests use xUnit v3 and bUnit and need the .NET 10 runtime. CI runs them on L
 ## SDK & Framework Requirements
 
 - `global.json` pins to .NET SDK 11.0.x (with rollForward: latestMajor)
-- Core library (`Blazouter`) multi-targets: net6.0, net7.0, net8.0, net9.0, net10.0
+- Core library (`Blazouter`) multi-targets: net8.0, net9.0, net10.0
 - `Blazouter.Server` and `Blazouter.Web` target: net8.0, net9.0, net10.0
-- `Blazouter.WebAssembly` targets: net6.0, net7.0, net8.0, net9.0, net10.0
+- `Blazouter.WebAssembly` targets: net8.0, net9.0, net10.0
 - `Blazouter.Hybrid` targets: net10.0 (iOS, Android, macOS, Windows via MAUI)
 - All projects use `LangVersion=preview` and `Nullable=enable`
 
@@ -90,7 +90,7 @@ The core `Blazouter` project exposes internals to `Blazouter.Tests`, `Blazouter.
 
 ## Versioning
 
-All packages share the same version, currently `1.0.14`. It is set once, in `src/Directory.Build.props`.
+All packages share the same version, currently `2.0.0`. It is set once, in `src/Directory.Build.props`.
 
 ## Code Style
 

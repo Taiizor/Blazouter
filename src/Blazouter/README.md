@@ -398,7 +398,7 @@ new RouteConfig
 - Blazor Server
 - Blazor WebAssembly
 - Blazor Hybrid (MAUI)
-- .NET 6.0, 7.0, 8.0, 9.0, 10.0
+- .NET 8.0, 9.0, 10.0, 11.0
 
 ## Documentation
 

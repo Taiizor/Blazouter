@@ -93,8 +93,7 @@ public interface IRouteCacheService
 
 Thread-safe implementation using:
 
--   `ConcurrentDictionary` for concurrent access
--   `Interlocked` operations for atomic updates
+-   A lock around short, constant-time operations
 -   LRU eviction for route matches
 -   FIFO eviction for component types
 
@@ -105,9 +104,9 @@ Decorator pattern implementation that wraps `RouteMatcherService` with caching:
 ```csharp
 public RouteMatch? MatchRoute(string path, List<RouteConfig> routes)
 {
-    // 1. Check cache
+    // 1. Check cache; an entry is only valid for the routes it was created from
     var cachedMatch = _cacheService.GetCachedRouteMatch(path);
-    if (cachedMatch != null)
+    if (cachedMatch != null && ComesFrom(cachedMatch, routes))
         return cachedMatch;
 
     // 2. Cache miss - perform actual matching
@@ -358,10 +357,11 @@ Programmatically manage cache entries:
 
 ### Thread Safety
 
--   Singleton service shared across all users
+-   Scoped service: every user has their own cache in server-side scenarios, because every user has their own routes
 -   Thread-safe concurrent operations
--   No locking required
--   Safe for server-side scenarios
+-   In Blazor WebAssembly and Blazor Hybrid there is one cache per application
+
+> Statistics therefore describe the current user, not the whole server.
 
 ## Cache Strategies
 
@@ -375,15 +375,15 @@ Programmatically manage cache entries:
 
 **How it works:**
 
-1. Each cache hit updates `LastAccessedTicks`
-2. When cache is full, entry with lowest `LastAccessedTicks` is removed
-3. Thread-safe using `Interlocked.Exchange`
+1. Entries are kept in a linked list, ordered by their last use
+2. Each cache hit moves the entry to the front
+3. When the cache is full, the last entry is removed
 
 **Performance:**
 
 -   Cache hit: O(1) - dictionary lookup
 -   Cache miss: O(1) - dictionary insert
--   Eviction: O(n) - scans all entries
+-   Eviction: O(1) - removes the last list entry
 
 ### Component Type Cache - FIFO (First In First Out)
 
@@ -395,7 +395,7 @@ Programmatically manage cache entries:
 
 **How it works:**
 
-1. `ConcurrentQueue` tracks insertion order
+1. A queue tracks insertion order
 2. When cache is full, oldest entry is removed
 3. Dictionary entry is removed correspondingly
 
@@ -566,7 +566,7 @@ private List<RouteConfig> _routes = new()
 | **Eviction**          | LRU (Least Recently Used)    | FIFO (First In First Out)         |
 | **Default Size**      | 100 entries                  | 50 entries                        |
 | **TTL Support**       | ✅ Yes                       | ❌ No                             |
-| **Thread Safety**     | ✅ ConcurrentDictionary      | ✅ ConcurrentDictionary + Queue   |
+| **Thread Safety**     | ✅ Lock                      | ✅ Lock                           |
 | **Memory Impact**     | ~20-50 KB                    | ~5-10 KB                          |
 | **Performance Gain**  | 10-100x                      | Instant after first load          |
 | **Per-Route Control** | ✅ RouteConfig.EnableCache   | ❌ Global only                    |
@@ -619,29 +619,18 @@ public class CachedRouteMatcherService : IRouteMatcherService
 The Router component uses cache for lazy loading:
 
 ```csharp
-private async Task LoadComponentWithCacheAsync(RouteMatch matchToLoad)
+// The key is the full pattern of the route, such as "/users/:id"
+Type? componentType = CacheService.GetCachedComponentType(pattern);
+
+if (componentType == null)
 {
-    // Check cache first
-    Type? cachedType = CacheService.GetCachedComponentType(matchToLoad.Route.Path);
-
-    if (cachedType != null)
-    {
-        // Cache hit - instant!
-        matchToLoad.ComponentType = cachedType;
-    }
-    else
-    {
-        // Cache miss - load component
-        matchToLoad.ComponentType = await matchToLoad.Route.ComponentLoader!();
-
-        // Store in cache
-        if (matchToLoad.ComponentType != null)
-        {
-            CacheService.CacheComponentType(matchToLoad.Route.Path, matchToLoad.ComponentType);
-        }
-    }
+    // Cache miss - load the component and store it
+    componentType = await route.ComponentLoader!();
+    CacheService.CacheComponentType(pattern, componentType);
 }
 ```
+
+The router also remembers which `ComponentLoader` an entry came from. If the routes change and another loader uses the same pattern, the component is loaded again.
 
 ## Performance Impact
 

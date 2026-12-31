@@ -62,7 +62,13 @@ jobs:
       uses: actions/setup-dotnet@v6
       with:
         dotnet-version: 11.0.x
-        dotnet-quality: preview
+
+    # The Android SDK of .NET 11 requires Java 21
+    - name: Setup Java
+      uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: 21
 
     - name: Restore .NET workloads
       run: dotnet workload restore

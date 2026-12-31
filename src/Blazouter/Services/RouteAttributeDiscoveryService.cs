@@ -1,4 +1,5 @@
 using Blazouter.Attributes;
+using Blazouter.Internal;
 using Blazouter.Models;
 using Microsoft.AspNetCore.Components;
 using System.Diagnostics.CodeAnalysis;
@@ -87,7 +88,8 @@ namespace Blazouter.Services
         /// </param>
         /// <returns>
         /// A list of <see cref="RouteConfig"/> objects, one for each component found with a [Route] attribute.
-        /// Returns an empty list if no components with route attributes are found.
+        /// Returns an empty list if no components with route attributes are found. Routes are ordered by specificity:
+        /// "/users/new" comes before "/users/:id", and routes that end in * come last.
         /// </returns>
         /// <remarks>
         /// <para>
@@ -158,7 +160,34 @@ namespace Blazouter.Services
                 }
             }
 
+            SortBySpecificity(routes);
+
             return routes;
+        }
+
+        /// <summary>
+        /// Orders discovered routes so that specific paths win over general ones.
+        /// </summary>
+        /// <remarks>
+        /// The order of the types in an assembly says nothing about the intent of the developer. Without this,
+        /// "/users/:id" could hide "/users/new".
+        /// </remarks>
+        internal static void SortBySpecificity(List<RouteConfig> routes)
+        {
+            List<RouteConfig> sorted = [.. routes.OrderBy(route => GetSpecificity(route.Path), StringComparer.Ordinal)];
+            routes.Clear();
+            routes.AddRange(sorted);
+        }
+
+        private static string GetSpecificity(string path)
+        {
+            return string.Concat(RoutePaths.Split(path).Select(segment => segment switch
+            {
+                "*" => '3',
+                _ when !segment.StartsWith(':') => '0',
+                _ when RouteConstraints.Parse(segment).Constraint != null => '1',
+                _ => '2'
+            }));
         }
 
         /// <summary>
@@ -194,7 +223,9 @@ namespace Blazouter.Services
         /// are all collected and included in the configuration.
         /// </para>
         /// </remarks>
-        private static RouteConfig CreateRouteConfig(Type componentType, RouteAttribute routeAttr)
+        private static RouteConfig CreateRouteConfig(
+            [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] Type componentType,
+            RouteAttribute routeAttr)
         {
             RouteConfig config = new()
             {
@@ -238,10 +269,17 @@ namespace Blazouter.Services
             }
 
             // Route Data - supports multiple data attributes
-            RouteDataAttribute[] dataAttrs = [.. componentType.GetCustomAttributes<RouteDataAttribute>(inherit: true)];
-            if (dataAttrs.Length > 0)
+            // A derived component overrides the values of its base classes
+            for (Type? type = componentType; type != null; type = type.BaseType)
             {
-                config.Data = dataAttrs.ToDictionary(d => d.Key, d => d.Value);
+                Dictionary<string, object> declaredData = type
+                    .GetCustomAttributes<RouteDataAttribute>(inherit: false)
+                    .ToDictionary(d => d.Key, d => d.Value);
+
+                foreach (KeyValuePair<string, object> data in declaredData)
+                {
+                    config.Data.TryAdd(data.Key, data.Value);
+                }
             }
 
             // Route Redirect
@@ -326,7 +364,7 @@ namespace Blazouter.Services
         /// </code>
         /// </example>
         /// <exception cref="ArgumentNullException">Thrown if componentType is null.</exception>
-        public static RouteConfig? FromType(Type componentType)
+        public static RouteConfig? FromType([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] Type componentType)
         {
             ArgumentNullException.ThrowIfNull(componentType);
 

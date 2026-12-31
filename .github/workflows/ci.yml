@@ -7,6 +7,52 @@ on:
     branches: [ "develop" ]
 
 jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: |
+          10.0.x
+          11.0.x
+
+    - name: Run the tests
+      run: dotnet test tests/Blazouter.Tests/Blazouter.Tests.csproj -c Release
+
+  browser-test:
+    name: Browser test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: |
+          10.0.x
+          11.0.x
+
+    - name: Build the tests
+      run: dotnet build tests/Blazouter.BrowserTests/Blazouter.BrowserTests.csproj -c Release
+
+    - name: Install Chromium
+      run: pwsh tests/Blazouter.BrowserTests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+
+    - name: Run the tests
+      run: dotnet test tests/Blazouter.BrowserTests/Blazouter.BrowserTests.csproj -c Release --no-build
+
   build:
     name: Build
     runs-on: windows-2022
@@ -32,7 +78,13 @@ jobs:
       uses: actions/setup-dotnet@v6
       with:
         dotnet-version: 11.0.x
-        dotnet-quality: preview
+
+    # The Android SDK of .NET 11 requires Java 21
+    - name: Setup Java
+      uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: 21
 
     - name: Restore .NET workloads
       run: dotnet workload restore
@@ -45,3 +97,13 @@ jobs:
 
     - name: Build the Blazouter
       run: dotnet build ${{ matrix.solution }} -c ${{ matrix.configuration }} -p:UseSharedCompilation=false --no-restore /nowarn:CS0067,CS0108,CS0109,CS0114,CS0169,CS0414,CS0618,CS0649,CS8632,CA1416,NU5104,NETSDK1138,SYSLIB0003
+
+    # Blazouter.Hybrid can only be packed here, so this is where all packages of a release come from
+    - name: Upload the packages
+      uses: actions/upload-artifact@v6
+      with:
+        name: packages
+        if-no-files-found: error
+        path: |
+          src/*/bin/${{ matrix.configuration }}/*.nupkg
+          src/*/bin/${{ matrix.configuration }}/*.snupkg

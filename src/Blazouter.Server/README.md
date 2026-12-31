@@ -52,6 +52,14 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 ```
 
+Also give the `HeadOutlet` in `App.razor` the same render mode as your routes. Otherwise the page title does not change during navigation:
+
+```razor
+<HeadOutlet @rendermode="InteractiveServer" />
+...
+<Routes @rendermode="InteractiveServer" />
+```
+
 ### 3. Create Routes Component
 
 Create `Routes.razor` in your Components folder:
@@ -228,6 +236,7 @@ private void GoToPage()
 - .NET 8.0
 - .NET 9.0
 - .NET 10.0
+- .NET 11.0
 
 ## Example Application
 

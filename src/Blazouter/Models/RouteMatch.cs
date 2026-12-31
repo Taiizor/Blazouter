@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Blazouter.Models
 {
     /// <summary>
@@ -73,6 +75,18 @@ namespace Blazouter.Models
         public Dictionary<string, string> Query { get; set; } = [];
 
         /// <summary>
+        /// Gets or sets every value of each query parameter, in the order in which they appear in the URL.
+        /// </summary>
+        /// <value>
+        /// A dictionary mapping query parameter names to all of their values.
+        /// </value>
+        /// <remarks>
+        /// <see cref="Query"/> holds only the last value of a repeated parameter. For "/search?tag=a&amp;tag=b" this
+        /// property contains { "tag": ["a", "b"] }.
+        /// </remarks>
+        public Dictionary<string, string[]> QueryValues { get; set; } = [];
+
+        /// <summary>
         /// Gets or sets the actual URL path that was matched.
         /// </summary>
         /// <value>
@@ -132,6 +146,41 @@ namespace Blazouter.Models
         /// The Router component uses this type to create the DynamicComponent that renders the route's content.
         /// </para>
         /// </remarks>
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
         public Type? ComponentType { get; set; }
+
+        /// <summary>
+        /// Gets or sets the part of the URL path that this match and its parents have consumed.
+        /// </summary>
+        /// <remarks>
+        /// Unlike <see cref="MatchedPath"/>, this does not change when only a child route changes.
+        /// </remarks>
+        internal string? ConsumedPath { get; set; }
+
+        /// <summary>
+        /// Gets or sets the routes that produced this match, used to validate cached matches.
+        /// </summary>
+        internal RouteConfig[]? SourceRoutes { get; set; }
+
+        /// <summary>
+        /// Copies this match and its children, so a navigation never modifies a cached match.
+        /// </summary>
+        internal RouteMatch Copy()
+        {
+            RouteMatch copy = (RouteMatch)MemberwiseClone();
+            copy.Child = Child?.Copy();
+            return copy;
+        }
+
+        /// <summary>
+        /// Enumerates this match and its descendants, from the outermost to the innermost.
+        /// </summary>
+        internal IEnumerable<RouteMatch> Chain()
+        {
+            for (RouteMatch? match = this; match != null; match = match.Child)
+            {
+                yield return match;
+            }
+        }
     }
 }

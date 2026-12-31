@@ -32,7 +32,7 @@ Blazouter addresses the limitations of traditional Blazor routing:
 | Layout System | ✔ Component composition | ⚠️ Static @layout | ✅ Dynamic per-route with priority |
 | Nested Routes | ✔ Easy to define child routes | ❌ Limited, single level with `@page` | ✅ Unlimited nesting with RouterOutlet |
 | Error Handling | ✔ Error boundaries | ❌ Manual | ✅ Built-in IRouterErrorHandler |
-| Attribute Routes | ✔ JSX-based | ❌ @page only | ✅ 11 attribute types with full config |
+| Attribute Routes | ✔ JSX-based | ❌ @page only | ✅ 10 attribute types with full config |
 | Dynamic Params | ✔ Easy route parameters | ✔ Available but basic | ✅ Enhanced with RouterStateService |
 | Route Transitions | ✔ Very easy | ❌ No native support | ✅ 14 built-in transition types |
 | Route Middleware | ✔ Route-level middleware | ❌ No native support | ✅ Built-in IRouteMiddleware interface |
@@ -61,10 +61,10 @@ Blazouter provides specialized packages for each Blazor hosting model:
 
 | Package | Description | Target Frameworks |
 |---------|-------------|-------------------|
-| **[Blazouter](https://www.nuget.org/packages/Blazouter/)** | Core routing library | net6.0, net7.0, net8.0, net9.0, net10.0 |
-| **[Blazouter.Server](https://www.nuget.org/packages/Blazouter.Server/)** | Blazor Server extensions | net8.0, net9.0, net10.0 |
-| **[Blazouter.Hybrid](https://www.nuget.org/packages/Blazouter.Hybrid/)** | Blazor Hybrid/MAUI extensions | net10.0 (iOS, Android, macOS, Windows) |
-| **[Blazouter.WebAssembly](https://www.nuget.org/packages/Blazouter.WebAssembly/)** | Blazor WebAssembly extensions | net6.0, net7.0, net8.0, net9.0, net10.0 |
+| **[Blazouter](https://www.nuget.org/packages/Blazouter/)** | Core routing library | net8.0, net9.0, net10.0, net11.0 |
+| **[Blazouter.Server](https://www.nuget.org/packages/Blazouter.Server/)** | Blazor Server extensions | net8.0, net9.0, net10.0, net11.0 |
+| **[Blazouter.Hybrid](https://www.nuget.org/packages/Blazouter.Hybrid/)** | Blazor Hybrid/MAUI extensions | net10.0, net11.0 (iOS, Android, macOS, Windows) |
+| **[Blazouter.WebAssembly](https://www.nuget.org/packages/Blazouter.WebAssembly/)** | Blazor WebAssembly extensions | net8.0, net9.0, net10.0, net11.0 |
 
 > **Note:** The `Blazouter.Web` package has been deprecated. For Blazor Web Applications, use `Blazouter.Server` for the server project and `Blazouter.WebAssembly` for the client project.
 
@@ -461,6 +461,28 @@ Use `<RouterOutlet />` in the parent component to render child routes:
 </div>
 ```
 
+Children can have children of their own. Every `<RouterOutlet />` renders the next level, so nesting has no limit.
+
+### Route Patterns
+
+| Pattern | Matches | Parameters |
+|---------|---------|------------|
+| `/users` | `/users` | |
+| `/users/:id` | `/users/5`, `/users/anna` | `id` |
+| `/users/:id:int` | `/users/5`, but not `/users/anna` | `id` |
+| `/files/*/info` | `/files/a/info` | |
+| `/docs/*` | `/docs/intro`, `/docs/guide/setup`, but not `/docs` | `*` (the rest of the path) |
+
+- Available constraints: `int`, `long`, `guid`, `bool`, `double`, `decimal`, `datetime`
+- Routes are tried in order, except that routes ending in `*` only apply when nothing else matches
+- Attribute routes are ordered automatically: `/users/new` comes before `/users/:id`
+
+A redirect can use the matched parameters:
+
+```csharp
+new RouteConfig { Path = "/members/:id", RedirectTo = "/users/:id" }
+```
+
 ### Route Middleware
 
 Execute code before and after route navigation for logging, analytics, data preloading, and more:
@@ -523,6 +545,8 @@ public object? PreloadedData { get; set; }
 // LoadTimestamp is automatically filtered out if not defined
 ```
 
+Middleware of parent routes also runs for their children, from the outermost to the innermost route. Its data is available to the components of all levels. Use `context.CancellationToken` to stop work when the user navigates elsewhere in the meantime.
+
 **Note:** The Router automatically filters both middleware data and route data to only pass parameters that the component actually has. You can store any data in `context.Data` or use `RouteData` attributes without worrying about parameter mismatch errors.
 
 ### Route Guards (Protected Routes)
@@ -558,6 +582,24 @@ public class AuthGuard : IRouteGuard
     }
 }
 ```
+
+- **Guards of parent routes also protect their children.** Keep the login page outside of the guarded route.
+- **Guards fail closed.** If a guard cannot be created or throws an exception, the page is not opened. Guards with constructor parameters are created with the help of dependency injection. In trimmed applications, register guards explicitly, for example with `services.AddScoped<AuthGuard>()`.
+- **Guards run once per navigation.** Call `RefreshAsync()` on the router when the result may have changed without a navigation, for example after signing out:
+
+```razor
+@code {
+    [CascadingParameter] public Router? Router { get; set; }
+
+    private async Task SignOutAsync()
+    {
+        await AuthService.SignOutAsync();
+        await Router!.RefreshAsync();
+    }
+}
+```
+
+> **Note:** Guards control navigation in the user interface. In WebAssembly applications they run on the user's device, so always check permissions on the server as well.
 
 ### Lazy Loading
 
@@ -636,6 +678,16 @@ Configure lazy-loaded assemblies in your project file:
 </nav>
 ```
 
+A link is active for its own path and all paths below it, or only for its own path with `Exact="true"`. The link to the current page gets `aria-current="page"`. Paths that start with a slash are relative to the base path of the application, so the same links work when it is hosted in a subdirectory.
+
+### Page Titles
+
+The router sets the page title to the `Title` of the innermost matched route. A `<PageTitle>` on the page itself takes precedence. This requires a `HeadOutlet`, which must have the same render mode as the router:
+
+```razor
+<HeadOutlet @rendermode="InteractiveServer" />
+```
+
 ### Programmatic Navigation
 
 ```razor
@@ -669,6 +721,13 @@ Configure lazy-loaded assemblies in your project file:
 }
 ```
 
+With `<Router Routes="@_routes" BindRouteParameters="true">`, URL parameters are also passed to component parameters of the same name and converted to their type:
+
+```csharp
+// Route: "/users/:id:int"
+[Parameter] public int Id { get; set; }
+```
+
 ### Query String Utilities
 
 Blazouter provides comprehensive query string helpers for type-safe parameter handling:
@@ -687,6 +746,9 @@ Blazouter provides comprehensive query string helpers for type-safe parameter ha
         bool active = RouterState.GetQueryBool("active", false);
         DateTime? date = RouterState.GetQueryDateTimeOrNull("date");
         
+        // All values of a repeated parameter: ?tag=a&tag=b
+        string[] tags = RouterState.GetQueryArray("tag");
+
         // Get all query parameters
         var allParams = RouterState.GetAllQueryParams();
     }
@@ -784,6 +846,8 @@ Use the `ErrorContent` parameter in the Router component to display custom error
 </Router>
 ```
 
+Without `ErrorContent`, the router shows a general message. Set `ShowErrorDetails="true"` during development to include the exception message and the URL. Errors are always logged.
+
 ### Custom Error Handlers
 
 Implement `IRouterErrorHandler` for custom error handling logic:
@@ -791,11 +855,13 @@ Implement `IRouterErrorHandler` for custom error handling logic:
 ```csharp
 public class CustomRouterErrorHandler : IRouterErrorHandler
 {
-    public Task HandleErrorAsync(RouterErrorContext context)
+    public Task<bool> HandleErrorAsync(Exception exception, RouterErrorContext context)
     {
         // Log error, send telemetry, etc.
-        Console.WriteLine($"Route error: {context.ErrorType} - {context.Message}");
-        return Task.CompletedTask;
+        Console.WriteLine($"Route error: {context.ErrorType} - {exception.Message}");
+
+        // true shows the error UI, false hides it
+        return Task.FromResult(true);
     }
 }
 
@@ -805,10 +871,10 @@ builder.Services.AddBlazouterErrorHandler<CustomRouterErrorHandler>();
 
 ### Error Types
 
-- `InvalidRoute` - Invalid route configuration
-- `GuardRejected` - Route guard denied access
-- `NavigationFailed` - Navigation operation failed
-- `ComponentLoadFailed` - Component failed to load
+- `Unknown` - Any other error, such as an invalid route configuration or a redirect loop
+- `GuardExecution` - A route guard threw an exception or could not be created
+- `ComponentLoading` - A lazy component failed to load
+- `MiddlewareExecution` - Middleware threw an exception or could not be created
 
 ## 🚀 Advanced Caching Strategies
 
@@ -820,7 +886,8 @@ Blazouter includes sophisticated caching mechanisms to optimize route matching a
 - **Component Type Caching**: Lazily loaded components are cached to avoid repeated async loading
 - **LRU Eviction**: Least Recently Used (LRU) policy ensures efficient memory usage
 - **TTL Support**: Optional time-to-live for cache entries
-- **Thread-Safe**: Concurrent-safe implementation for server-side scenarios
+- **Isolated**: Every user has their own cache in server-side scenarios
+- **Thread-Safe**: Concurrent-safe implementation
 - **Statistics Tracking**: Monitor cache performance with detailed metrics
 
 ### Default Configuration
@@ -1084,6 +1151,9 @@ Blazouter/
 │   └── Blazouter.Hybrid/          # Hybrid/MAUI-specific extensions
 │       ├── Extensions/            # MAUI integration (AddBlazouterSupport)
 │       └── Resources/             # Embedded resources
+├── tests/
+│   ├── Blazouter.Tests/           # Unit, component and prerendering tests
+│   └── Blazouter.BrowserTests/    # Tests in a real browser with Playwright
 └── samples/
     ├── Blazouter.Server.Sample/       # Server sample app
     ├── Blazouter.WebAssembly.Sample/  # WebAssembly sample app
@@ -1091,6 +1161,18 @@ Blazouter/
     └── Blazouter.Web.Sample/          # Web (Server + WASM) sample app
         ├── Blazouter.Web.Sample/         # Server project
         └── Blazouter.Web.Client.Sample/  # Client project
+```
+
+## 🧪 Running the Tests
+
+```bash
+# Unit, component and prerendering tests
+dotnet test tests/Blazouter.Tests/Blazouter.Tests.csproj
+
+# Browser tests; the second command downloads Chromium and is only needed once
+dotnet build tests/Blazouter.BrowserTests/Blazouter.BrowserTests.csproj
+pwsh tests/Blazouter.BrowserTests/bin/Debug/net10.0/playwright.ps1 install chromium
+dotnet test tests/Blazouter.BrowserTests/Blazouter.BrowserTests.csproj
 ```
 
 ## 🎮 Running the Samples
@@ -1137,7 +1219,7 @@ This project is licensed under the MIT License.
 
 ## 📊 Project Stats
 
-- **Supported .NET versions**: .NET 6.0, 7.0, 8.0, 9.0, 10.0
+- **Supported .NET versions**: .NET 8.0, 9.0, 10.0, 11.0
 - **Platforms**: Blazor WebAssembly, Blazor Server, Blazor Hybrid (MAUI)
 - **License**: MIT
 - **Packages**:

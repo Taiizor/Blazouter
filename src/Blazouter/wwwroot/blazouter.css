@@ -361,3 +361,11 @@
             color: #ffc107;
         }
 }
+
+/* Respect users who prefer less motion: pages appear without a transition */
+@media (prefers-reduced-motion: reduce) {
+    .blazouter-view[class*="transition-"],
+    .blazouter-outlet[class*="transition-"] {
+        animation: none;
+    }
+}

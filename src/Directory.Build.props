@@ -1,0 +1,65 @@
+<Project>
+
+    <!-- The version of all packages -->
+    <PropertyGroup>
+        <Version>2.0.0</Version>
+        <FileVersion>$(Version)</FileVersion>
+        <AssemblyVersion>$(Version)</AssemblyVersion>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <Nullable>enable</Nullable>
+        <LangVersion>preview</LangVersion>
+        <AnalysisLevel>preview</AnalysisLevel>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <DefaultLanguage>en-GB</DefaultLanguage>
+        <RazorLangVersion>8.0</RazorLangVersion>
+        <Configurations>Debug;Release</Configurations>
+        <NeutralLanguage>$(DefaultLanguage)</NeutralLanguage>
+        <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+        <ApplicationIcon>Resources\Blazouter.ico</ApplicationIcon>
+        <UseRazorSourceGenerator>true</UseRazorSourceGenerator>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+        <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+        <GenerateResourceUsePreserializedResources>true</GenerateResourceUsePreserializedResources>
+    </PropertyGroup>
+
+    <!-- AOT Support -->
+    <PropertyGroup>
+        <EnableAotAnalyzer>true</EnableAotAnalyzer>
+        <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+        <IlcGenerateCompleteTypeMetadata>false</IlcGenerateCompleteTypeMetadata>
+        <PublishAot Condition="'$(RuntimeIdentifier)' != ''">true</PublishAot>
+        <SuppressTrimAnalysisWarnings>false</SuppressTrimAnalysisWarnings>
+        <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+        <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+        <IsAotCompatible>true</IsAotCompatible>
+        <IlcTrimMetadata>true</IlcTrimMetadata>
+        <IsTrimmable>true</IsTrimmable>
+        <TrimMode>link</TrimMode>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <Authors>Taiizor</Authors>
+        <Owners>$(Authors)</Owners>
+        <Company>$(Authors)</Company>
+        <Copyright>Copyright © $([System.DateTime]::Today.ToString(yyyy)) $(Authors)</Copyright>
+        <IsPackable>true</IsPackable>
+        <IncludeSymbols>true</IncludeSymbols>
+        <PackageIcon>Blazouter.png</PackageIcon>
+        <RepositoryType>git</RepositoryType>
+        <PackageReadmeFile>README.MD</PackageReadmeFile>
+        <PackageLicenseFile>LICENSE</PackageLicenseFile>
+        <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+        <EmbedUntrackedSources>true</EmbedUntrackedSources>
+        <PublishRepositoryUrl>true</PublishRepositoryUrl>
+        <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+        <PackageLicenseExpression></PackageLicenseExpression>
+        <RepositoryUrl>git://github.com/Taiizor/Blazouter</RepositoryUrl>
+        <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+        <PackageProjectUrl>https://github.com/Taiizor/Blazouter</PackageProjectUrl>
+        <PackageReleaseNotes>See CHANGELOG.md: https://github.com/Taiizor/Blazouter/blob/develop/CHANGELOG.md</PackageReleaseNotes>
+    </PropertyGroup>
+
+</Project>

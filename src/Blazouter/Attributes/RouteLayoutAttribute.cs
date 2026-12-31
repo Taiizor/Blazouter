@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Blazouter.Attributes
 {
     /// <summary>
@@ -82,7 +84,7 @@ namespace Blazouter.Attributes
     /// </remarks>
     /// <param name="layoutType">The type of the layout component. Must inherit from LayoutComponentBase.</param>
     [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = true)]
-    public sealed class RouteLayoutAttribute(Type? layoutType) : Attribute
+    public sealed class RouteLayoutAttribute([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] Type? layoutType) : Attribute
     {
         /// <summary>
         /// Gets the layout component type.
@@ -101,6 +103,7 @@ namespace Blazouter.Attributes
         /// contain an @Body directive where the route content will be rendered.
         /// </para>
         /// </remarks>
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
         public Type? LayoutType { get; } = layoutType;
     }
 }

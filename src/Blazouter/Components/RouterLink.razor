@@ -3,10 +3,11 @@
 
 @implements IDisposable
 
-<a href="@Href"
+@* Blazor handles clicks on links itself. It ignores links with a target, which forces a normal page load. *@
+<a href="@RoutePaths.Resolve(NavigationManager, Href)"
    class="@CombinedClass"
-   @onclick="OnClick"
-   @onclick:preventDefault="PreventDefault"
+   target="@(PreventDefault ? null : "_top")"
+   aria-current="@(IsActive(exact: true) ? "page" : null)"
    @attributes="AdditionalAttributes">
 	@ChildContent
 </a>

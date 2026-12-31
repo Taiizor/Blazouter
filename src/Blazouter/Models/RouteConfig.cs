@@ -1,4 +1,5 @@
 using Blazouter.Enums;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Blazouter.Models
 {
@@ -50,8 +51,15 @@ namespace Blazouter.Models
         /// Empty string or "/" represents the root path.
         /// </value>
         /// <remarks>
+        /// <para>
+        /// A parameter can be limited to a type, as in "/users/:id:int". Supported constraints are int, long, guid, bool,
+        /// double, decimal and datetime. A "*" matches any single segment; at the end of a path it matches everything that
+        /// remains, which is available as the parameter "*".
+        /// </para>
+        /// <para>
         /// Dynamic parameters in the path (e.g., :id, :slug) will be extracted and made available through
         /// the RouterStateService. Parameter names must be valid identifiers and are case-sensitive.
+        /// </para>
         /// </remarks>
         public string Path { get; set; } = string.Empty;
 
@@ -65,6 +73,7 @@ namespace Blazouter.Models
         /// Must be a valid Blazor component type. Either Component or ComponentLoader should be specified, but not both.
         /// If both are specified, Component takes precedence.
         /// </remarks>
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
         public Type? Component { get; set; } = null;
 
         /// <summary>
@@ -184,7 +193,9 @@ namespace Blazouter.Models
         /// </para>
         /// <para>
         /// If any guard fails, the guard can optionally specify a redirect path through GetRedirectPathAsync.
-        /// Guards are instantiated either through dependency injection or via Activator.CreateInstance.
+        /// Guards are taken from dependency injection, or created if they are not registered. A guard that cannot be
+        /// created or that throws an exception blocks the route.
+        /// The guards of a route also protect its children: they run first, followed by the guards of the child route.
         /// Guards are executed after middleware. If middleware aborts navigation, guards are not executed.
         /// </para>
         /// </remarks>
@@ -318,6 +329,7 @@ namespace Blazouter.Models
         /// }
         /// </code>
         /// </example>
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
         public Type? Layout
         {
             get;
@@ -382,5 +394,18 @@ namespace Blazouter.Models
         /// </code>
         /// </example>
         public bool? EnableCache { get; set; } = null;
+
+        /// <summary>
+        /// Copies this route and its children, so later changes to the original can be detected.
+        /// </summary>
+        internal RouteConfig Copy()
+        {
+            RouteConfig copy = (RouteConfig)MemberwiseClone();
+            copy.Data = new Dictionary<string, object>(Data);
+            copy.Guards = [.. Guards];
+            copy.Middleware = [.. Middleware];
+            copy.Children = [.. Children.Select(child => child.Copy())];
+            return copy;
+        }
     }
 }

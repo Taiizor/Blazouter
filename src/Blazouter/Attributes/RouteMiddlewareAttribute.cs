@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Blazouter.Attributes
 {
     /// <summary>
@@ -48,7 +50,7 @@ namespace Blazouter.Attributes
     /// a public parameterless constructor if not registered in DI.
     /// </remarks>
     [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = true)]
-    public class RouteMiddlewareAttribute(Type middlewareType) : Attribute
+    public class RouteMiddlewareAttribute([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type middlewareType) : Attribute
     {
         /// <summary>
         /// Gets the type of the middleware to execute.

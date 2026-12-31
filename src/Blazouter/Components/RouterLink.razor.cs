@@ -1,3 +1,4 @@
+using Blazouter.Internal;
 using Microsoft.AspNetCore.Components;
 
 namespace Blazouter.Components
@@ -51,7 +52,7 @@ namespace Blazouter.Components
         /// <remarks>
         /// The href can include query strings (e.g., "/search?q=blazor") and will be properly
         /// handled during navigation. The path is used both for navigation and for determining
-        /// the active state of the link.
+        /// the active state of the link. A path that starts with a slash is relative to the base path of the application.
         /// </remarks>
         [Parameter]
         public string Href { get; set; } = "/";
@@ -115,27 +116,27 @@ namespace Blazouter.Components
         /// </value>
         /// <remarks>
         /// <para>
-        /// When false (default), the link is active if the current path starts with the href. For example,
-        /// href="/products" would be active for both "/products" and "/products/123".
+        /// When false (default), the link is active for its own path and for all paths below it. For example,
+        /// href="/products" is active for "/products" and "/products/123", but not for "/products-archive".
         /// </para>
         /// <para>
-        /// When true, the paths must match exactly. This is useful for home links ("/") which would
-        /// otherwise always be active since all paths start with "/".
+        /// When true, the paths must match exactly. A home link ("/") always requires an exact match, because
+        /// every path is below it.
         /// </para>
         /// </remarks>
         [Parameter]
         public bool Exact { get; set; } = false;
 
         /// <summary>
-        /// Gets or sets a value indicating whether to prevent the default anchor behavior and use client-side navigation.
+        /// Gets or sets a value indicating whether to use client-side navigation instead of loading the page.
         /// </summary>
         /// <value>
-        /// true (default) to prevent page reload and use client-side navigation; false to allow normal anchor behavior.
+        /// true (default) to use client-side navigation; false to load the page from the server.
         /// </value>
         /// <remarks>
-        /// When true, clicking the link doesn't cause a full page reload. Instead, it uses Blazor's
-        /// NavigationManager for client-side navigation, maintaining application state. Set to false
-        /// only if you need to force a full page reload or navigate to external URLs.
+        /// When true, clicking the link maintains the state of the application. Opening the link in a new tab, for
+        /// example with Ctrl+click, works as in any other link. External URLs are always loaded normally. Set this to
+        /// false only if you need to force a full page load.
         /// </remarks>
         [Parameter]
         public bool PreventDefault { get; set; } = true;
@@ -181,7 +182,7 @@ namespace Blazouter.Components
                     classes.Add(Class);
                 }
 
-                if (IsActive())
+                if (IsActive(Exact))
                 {
                     classes.Add(ActiveClass);
                 }
@@ -217,58 +218,9 @@ namespace Blazouter.Components
             _ = InvokeAsync(StateHasChanged);
         }
 
-        /// <summary>
-        /// Determines whether this link should be considered active based on the current route.
-        /// </summary>
-        /// <returns>
-        /// true if the link's href matches the current route according to the Exact parameter; false otherwise.
-        /// </returns>
-        /// <remarks>
-        /// <para>
-        /// The matching logic depends on the Exact parameter:
-        /// </para>
-        /// <list type="bullet">
-        /// <item><description>When Exact is true: The current path must equal the href exactly.</description></item>
-        /// <item><description>When Exact is false: The current path must start with the href (prefix matching).</description></item>
-        /// </list>
-        /// <para>
-        /// Query strings are ignored during matching - only the path portion of the URLs is compared.
-        /// </para>
-        /// </remarks>
-        private bool IsActive()
+        private bool IsActive(bool exact)
         {
-            string currentPath = RouterState.CurrentPath;
-            string hrefPath = Href.Split('?')[0]; // Remove query string
-
-            if (Exact)
-            {
-                return currentPath == hrefPath;
-            }
-            else
-            {
-                return currentPath.StartsWith(hrefPath);
-            }
-        }
-
-        /// <summary>
-        /// Handles click events on the link element.
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// If PreventDefault is true (default), this method performs client-side navigation using
-        /// NavigationManager, preventing the browser's default anchor behavior that would cause a
-        /// full page reload.
-        /// </para>
-        /// <para>
-        /// If PreventDefault is false, the browser's default behavior occurs (full page navigation).
-        /// </para>
-        /// </remarks>
-        private void OnClick()
-        {
-            if (PreventDefault)
-            {
-                NavigationManager.NavigateTo(Href);
-            }
+            return RoutePaths.IsActive(NavigationManager, Href, RouterState.CurrentPath, exact);
         }
 
         /// <summary>

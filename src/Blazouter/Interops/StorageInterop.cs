@@ -1,4 +1,5 @@
 using Microsoft.JSInterop;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Blazouter.Interops
 {
@@ -47,7 +48,7 @@ namespace Blazouter.Interops
         /// var user = await storageInterop.GetLocalStorageAsync&lt;User&gt;("user");
         /// </code>
         /// </example>
-        public async Task<T?> GetLocalStorageAsync<T>(string key)
+        public async Task<T?> GetLocalStorageAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)] T>(string key)
         {
             return await jsRuntime.InvokeAsync<T?>("blazouterStorage.getLocalStorage", key);
         }
@@ -123,7 +124,7 @@ namespace Blazouter.Interops
         /// <typeparam name="T">The type to deserialize the value to.</typeparam>
         /// <param name="key">The storage key.</param>
         /// <returns>The deserialized value, or default if the key doesn't exist.</returns>
-        public async Task<T?> GetSessionStorageAsync<T>(string key)
+        public async Task<T?> GetSessionStorageAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)] T>(string key)
         {
             return await jsRuntime.InvokeAsync<T?>("blazouterStorage.getSessionStorage", key);
         }

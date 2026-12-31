@@ -173,14 +173,17 @@ namespace Blazouter.Interops
         /// </summary>
         public record ScrollPosition(int X, int Y);
 
+        // Browsers report fractional positions on scaled displays
+        private sealed record JsPoint(double X, double Y);
+
         /// <summary>
         /// Gets the document's current scroll position.
         /// </summary>
         /// <returns>The current scroll position with X and Y coordinates.</returns>
         public async Task<ScrollPosition> GetScrollPositionAsync()
         {
-            dynamic result = await jsRuntime.InvokeAsync<dynamic>("blazouterDocument.getScrollPosition");
-            return new ScrollPosition((int)result.x, (int)result.y);
+            JsPoint point = await jsRuntime.InvokeAsync<JsPoint>("blazouterDocument.getScrollPosition");
+            return new ScrollPosition((int)Math.Round(point.X), (int)Math.Round(point.Y));
         }
 
         /// <summary>

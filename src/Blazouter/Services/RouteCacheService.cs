@@ -1,6 +1,5 @@
 using Blazouter.Interfaces;
 using Blazouter.Models;
-using System.Collections.Concurrent;
 
 namespace Blazouter.Services
 {
@@ -17,15 +16,18 @@ namespace Blazouter.Services
     /// ensuring that frequently accessed routes remain in cache while rarely used ones are evicted.
     /// </para>
     /// <para>
-    /// This service is registered as a singleton, making the cache shared across all users
-    /// in server-side scenarios. Cache entries are thread-safe and can be accessed concurrently.
+    /// This service is registered as a scoped service: in server-side scenarios every user has their own cache,
+    /// because every user has their own route table.
     /// </para>
     /// </remarks>
     public class RouteCacheService : IRouteCacheService
     {
-        private readonly ConcurrentDictionary<string, CacheEntry<RouteMatch>> _routeMatchCache = new();
-        private readonly ConcurrentDictionary<string, Type> _componentTypeCache = new();
-        private readonly ConcurrentQueue<string> _componentTypeInsertionOrder = new();
+        private readonly object _lock = new();
+        private readonly Dictionary<string, LinkedListNode<RouteMatchEntry>> _routeMatches = [];
+        // Ordered from the most to the least recently used entry
+        private readonly LinkedList<RouteMatchEntry> _routeMatchUsage = new();
+        private readonly Dictionary<string, Type> _componentTypes = [];
+        private readonly Queue<string> _componentTypeInsertionOrder = new();
         private readonly CacheOptions _options;
         private long _totalRequests = 0;
         private long _cacheHits = 0;
@@ -58,45 +60,39 @@ namespace Blazouter.Services
                 return null;
             }
 
-            if (_options.EnableStatistics)
+            lock (_lock)
             {
-                Interlocked.Increment(ref _totalRequests);
-            }
+                RouteMatch? match = null;
 
-            if (_routeMatchCache.TryGetValue(path, out CacheEntry<RouteMatch>? entry))
-            {
-                // Check if entry has expired
-                if (_options.RouteMatchCacheTTLSeconds > 0)
+                if (_routeMatches.TryGetValue(path, out LinkedListNode<RouteMatchEntry>? node))
                 {
-                    if (DateTime.UtcNow - entry.Timestamp > TimeSpan.FromSeconds(_options.RouteMatchCacheTTLSeconds))
+                    if (IsExpired(node.Value))
                     {
-                        // Entry expired, remove it
-                        _routeMatchCache.TryRemove(path, out _);
-                        if (_options.EnableStatistics)
-                        {
-                            Interlocked.Increment(ref _cacheMisses);
-                        }
-                        return null;
+                        RemoveRouteMatch(node);
+                    }
+                    else
+                    {
+                        _routeMatchUsage.Remove(node);
+                        _routeMatchUsage.AddFirst(node);
+                        match = node.Value.Match;
                     }
                 }
 
-                // Update last accessed time for LRU using Interlocked for thread safety
-                Interlocked.Exchange(ref entry.LastAccessedTicks, DateTime.UtcNow.Ticks);
-
                 if (_options.EnableStatistics)
                 {
-                    Interlocked.Increment(ref _cacheHits);
+                    _totalRequests++;
+                    if (match != null)
+                    {
+                        _cacheHits++;
+                    }
+                    else
+                    {
+                        _cacheMisses++;
+                    }
                 }
 
-                return entry.Value;
+                return match;
             }
-
-            if (_options.EnableStatistics)
-            {
-                Interlocked.Increment(ref _cacheMisses);
-            }
-
-            return null;
         }
 
         /// <summary>
@@ -115,25 +111,25 @@ namespace Blazouter.Services
         /// </remarks>
         public void CacheRouteMatch(string path, RouteMatch match)
         {
-            if (!_options.EnableRouteMatchCache || match == null)
+            if (!_options.EnableRouteMatchCache || _options.MaxRouteMatchCacheSize <= 0 || match == null)
             {
                 return;
             }
 
-            // Check cache size and evict LRU if needed
-            if (_routeMatchCache.Count >= _options.MaxRouteMatchCacheSize)
+            lock (_lock)
             {
-                EvictLeastRecentlyUsed(_routeMatchCache);
+                if (_routeMatches.TryGetValue(path, out LinkedListNode<RouteMatchEntry>? existing))
+                {
+                    RemoveRouteMatch(existing);
+                }
+
+                while (_routeMatches.Count >= _options.MaxRouteMatchCacheSize)
+                {
+                    RemoveRouteMatch(_routeMatchUsage.Last!);
+                }
+
+                _routeMatches[path] = _routeMatchUsage.AddFirst(new RouteMatchEntry(path, match, DateTime.UtcNow));
             }
-
-            CacheEntry<RouteMatch> entry = new()
-            {
-                Value = match,
-                Timestamp = DateTime.UtcNow,
-                LastAccessedTicks = DateTime.UtcNow.Ticks
-            };
-
-            _routeMatchCache[path] = entry;
         }
 
         /// <summary>
@@ -154,12 +150,10 @@ namespace Blazouter.Services
                 return null;
             }
 
-            if (_componentTypeCache.TryGetValue(routePath, out Type? componentType))
+            lock (_lock)
             {
-                return componentType;
+                return _componentTypes.GetValueOrDefault(routePath);
             }
-
-            return null;
         }
 
         /// <summary>
@@ -178,29 +172,25 @@ namespace Blazouter.Services
         /// </remarks>
         public void CacheComponentType(string routePath, Type componentType)
         {
-            if (!_options.EnableComponentTypeCache || componentType == null)
+            if (!_options.EnableComponentTypeCache || _options.MaxComponentTypeCacheSize <= 0 || componentType == null)
             {
                 return;
             }
 
-            // Check cache size and evict oldest if needed (FIFO)
-            while (_componentTypeCache.Count >= _options.MaxComponentTypeCacheSize)
+            lock (_lock)
             {
-                if (_componentTypeInsertionOrder.TryDequeue(out string? oldKey))
+                if (!_componentTypes.ContainsKey(routePath))
                 {
-                    _componentTypeCache.TryRemove(oldKey, out _);
-                }
-                else
-                {
-                    // Queue is empty but dictionary is not, shouldn't happen but break to avoid infinite loop
-                    break;
-                }
-            }
+                    // Evict the oldest entries first (FIFO)
+                    while (_componentTypes.Count >= _options.MaxComponentTypeCacheSize)
+                    {
+                        _componentTypes.Remove(_componentTypeInsertionOrder.Dequeue());
+                    }
 
-            // Add to cache
-            if (_componentTypeCache.TryAdd(routePath, componentType))
-            {
-                _componentTypeInsertionOrder.Enqueue(routePath);
+                    _componentTypeInsertionOrder.Enqueue(routePath);
+                }
+
+                _componentTypes[routePath] = componentType;
             }
         }
 
@@ -213,20 +203,16 @@ namespace Blazouter.Services
         /// </remarks>
         public void Clear()
         {
-            _routeMatchCache.Clear();
-            _componentTypeCache.Clear();
-
-            // Clear the insertion order queue
-            while (_componentTypeInsertionOrder.TryDequeue(out _))
+            lock (_lock)
             {
-                // Empty the queue
-            }
+                _routeMatches.Clear();
+                _routeMatchUsage.Clear();
+                _componentTypes.Clear();
+                _componentTypeInsertionOrder.Clear();
 
-            if (_options.EnableStatistics)
-            {
-                Interlocked.Exchange(ref _totalRequests, 0);
-                Interlocked.Exchange(ref _cacheHits, 0);
-                Interlocked.Exchange(ref _cacheMisses, 0);
+                _cacheHits = 0;
+                _cacheMisses = 0;
+                _totalRequests = 0;
             }
         }
 
@@ -240,7 +226,13 @@ namespace Blazouter.Services
         /// </remarks>
         public void InvalidateRouteMatch(string path)
         {
-            _routeMatchCache.TryRemove(path, out _);
+            lock (_lock)
+            {
+                if (_routeMatches.TryGetValue(path, out LinkedListNode<RouteMatchEntry>? node))
+                {
+                    RemoveRouteMatch(node);
+                }
+            }
         }
 
         /// <summary>
@@ -255,72 +247,31 @@ namespace Blazouter.Services
         /// </remarks>
         public CacheStatistics GetStatistics()
         {
-            return new CacheStatistics
+            lock (_lock)
             {
-                TotalRequests = _totalRequests,
-                CacheHits = _cacheHits,
-                CacheMisses = _cacheMisses,
-                RouteMatchCacheSize = _routeMatchCache.Count,
-                ComponentTypeCacheSize = _componentTypeCache.Count
-            };
-        }
-
-        /// <summary>
-        /// Evicts the least recently used entry from the cache.
-        /// </summary>
-        /// <typeparam name="T">The type of value stored in the cache entry.</typeparam>
-        /// <param name="cache">The cache dictionary to evict from.</param>
-        /// <remarks>
-        /// Note: This implementation has O(n) complexity. For very large caches (>1000 entries),
-        /// consider using a more sophisticated LRU implementation with O(1) operations.
-        /// </remarks>
-        private void EvictLeastRecentlyUsed<T>(ConcurrentDictionary<string, CacheEntry<T>> cache)
-        {
-            if (cache.IsEmpty)
-            {
-                return;
-            }
-
-            // Find the least recently used entry
-            string? lruKey = null;
-            long oldestAccessTicks = long.MaxValue;
-
-            foreach (KeyValuePair<string, CacheEntry<T>> entry in cache)
-            {
-                long accessTicks = Interlocked.Read(ref entry.Value.LastAccessedTicks);
-                if (accessTicks < oldestAccessTicks)
+                return new CacheStatistics
                 {
-                    oldestAccessTicks = accessTicks;
-                    lruKey = entry.Key;
-                }
-            }
-
-            if (lruKey != null)
-            {
-                cache.TryRemove(lruKey, out _);
+                    CacheHits = _cacheHits,
+                    CacheMisses = _cacheMisses,
+                    TotalRequests = _totalRequests,
+                    RouteMatchCacheSize = _routeMatches.Count,
+                    ComponentTypeCacheSize = _componentTypes.Count
+                };
             }
         }
 
-        /// <summary>
-        /// Represents a cache entry with timestamp and last accessed tracking for LRU eviction.
-        /// </summary>
-        /// <typeparam name="T">The type of value stored in the cache entry.</typeparam>
-        private class CacheEntry<T>
+        private bool IsExpired(RouteMatchEntry entry)
         {
-            /// <summary>
-            /// Gets or sets the cached value.
-            /// </summary>
-            public T Value { get; set; } = default!;
-
-            /// <summary>
-            /// Gets or sets the timestamp when the entry was created.
-            /// </summary>
-            public DateTime Timestamp { get; set; }
-
-            /// <summary>
-            /// Gets or sets the timestamp when the entry was last accessed, stored as ticks for thread-safe updates.
-            /// </summary>
-            public long LastAccessedTicks;
+            return _options.RouteMatchCacheTTLSeconds > 0
+                && DateTime.UtcNow - entry.CreatedAt > TimeSpan.FromSeconds(_options.RouteMatchCacheTTLSeconds);
         }
+
+        private void RemoveRouteMatch(LinkedListNode<RouteMatchEntry> node)
+        {
+            _routeMatches.Remove(node.Value.Path);
+            _routeMatchUsage.Remove(node);
+        }
+
+        private sealed record RouteMatchEntry(string Path, RouteMatch Match, DateTime CreatedAt);
     }
 }

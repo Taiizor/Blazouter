@@ -26,7 +26,7 @@ dotnet add package Blazouter.Hybrid
 
 - 🍎 iOS (15.0+)
 - 📱 Android (API 24+)
-- 💻 macOS Catalyst (15.0+)
+- 💻 macOS Catalyst (15.0+, or 17.0+ with .NET 11)
 - 🪟 Windows (10.0.17763+)
 
 ## Quick Start
@@ -249,9 +249,9 @@ private async Task OnBackButtonPressed()
 {
     // Handle Android back button
     #if ANDROID
-    if (CanGoBack())
+    if (await NavService.CanGoBackAsync()) // Requires AddBlazouterInterop()
     {
-        NavService.NavigateTo(-1);
+        await NavService.GoBackAsync();
     }
     else
     {
@@ -321,9 +321,9 @@ private void GoToDetail(int itemId)
 }
 
 // Go back
-private void GoBack()
+private async Task GoBackAsync()
 {
-    NavService.NavigateTo(-1);
+    await NavService.GoBackAsync(); // Requires AddBlazouterInterop()
 }
 
 // Navigate with query parameters
@@ -379,6 +379,7 @@ private void SearchItems(string query)
 ## Target Frameworks
 
 - .NET 10.0 (iOS, Android, macOS Catalyst, Windows)
+- .NET 11.0 (iOS, Android, macOS Catalyst, Windows)
 
 ## Example Application
 

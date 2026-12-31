@@ -402,6 +402,7 @@ Available transitions: `None`, `Fade`, `Slide`, `Scale`, `Flip`, `Pop`, `SlideUp
 - .NET 8.0
 - .NET 9.0
 - .NET 10.0
+- .NET 11.0
 
 **Note**: Blazor Web App model was introduced in .NET 8.
 
@@ -488,7 +489,6 @@ app.Run();
 | Server Rendering | ✅ | ❌ | ✅ |
 | Client Rendering | ❌ | ✅ | ✅ |
 | Auto Mode | ❌ | ❌ | ✅ |
-| .NET 6-7 | ✅ | ✅ | ❌ |
 | .NET 8+ | ✅ | ✅ | ✅ |
 | Best For | Server-only apps | Client-only apps | Hybrid/Modern apps |
 

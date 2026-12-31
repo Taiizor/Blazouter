@@ -1,0 +1,25 @@
+@* The button proves that the page is interactive: its text only changes with a connection to the server *@
+<button id="ping" @onclick="() => _pings++">@_pings</button>
+
+<nav>
+    <RouterLink id="home" Href="/">Home</RouterLink>
+    <RouterLink id="user" Href="/user/1">User</RouterLink>
+    <RouterLink id="login" Href="/login">Login</RouterLink>
+    <RouterLink id="secret" Href="/secret">Secret</RouterLink>
+    <a id="endpoint" href="endpoint">Endpoint</a>
+</nav>
+
+<Router Routes="_routes" />
+
+@code {
+    private int _pings;
+
+    private readonly List<RouteConfig> _routes =
+    [
+        new() { Path = "/", Component = typeof(TextPage), Title = "Home", Data = new() { ["Text"] = "home page" } },
+        new() { Path = "/user/:id", Component = typeof(UserPage), Title = "User" },
+        new() { Path = "/login", Component = typeof(TextPage), Title = "Login", Data = new() { ["Text"] = "login page" }, Transition = RouteTransition.Fade },
+        new() { Path = "/secret", Component = typeof(TextPage), Data = new() { ["Text"] = "secret page" }, Guards = [typeof(LoginGuard)] },
+        new() { Path = "/interop", Component = typeof(InteropPage) }
+    ];
+}

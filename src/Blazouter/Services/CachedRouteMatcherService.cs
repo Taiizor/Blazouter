@@ -13,14 +13,15 @@ namespace Blazouter.Services
     /// on cache misses and stores results for subsequent requests.
     /// </para>
     /// <para>
-    /// This implementation is thread-safe and registered as a singleton. Cache behavior is
-    /// controlled by CacheOptions configured during service registration.
+    /// This implementation is thread-safe and registered as a scoped service, because every user has their own
+    /// route table. Cache behavior is controlled by CacheOptions configured during service registration.
     /// </para>
     /// </remarks>
     public class CachedRouteMatcherService : IRouteMatcherService
     {
         private readonly RouteMatcherService _innerMatcher;
         private readonly IRouteCacheService _cacheService;
+        private RouteConfig[]? _sourceRoutes;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="CachedRouteMatcherService"/> class.
@@ -66,39 +67,51 @@ namespace Blazouter.Services
         /// </remarks>
         public RouteMatch? MatchRoute(string path, List<RouteConfig> routes)
         {
-            // Try to get from cache
             RouteMatch? cachedMatch = _cacheService.GetCachedRouteMatch(path);
             if (cachedMatch != null)
             {
-                // Check if the matched route has caching disabled
-                if (cachedMatch.Route?.EnableCache == false)
-                {
-                    // Route has caching explicitly disabled, invalidate and re-match
-                    _cacheService.InvalidateRouteMatch(path);
-                }
-                else
+                // The entry is only valid for the routes it came from, and as long as they allow caching
+                if (AllowsCaching(cachedMatch) && ComesFrom(cachedMatch, routes))
                 {
                     return cachedMatch;
                 }
+
+                _cacheService.InvalidateRouteMatch(path);
             }
 
-            // Not in cache, perform actual matching
             RouteMatch? match = _innerMatcher.MatchRoute(path, routes);
 
-            // Cache only successful matches and respect per-route cache settings
-            if (match != null)
+            if (match != null && AllowsCaching(match))
             {
-                // Check if this specific route allows caching
-                // null means use global settings (cache), false means never cache, true means always cache
-                bool shouldCache = match.Route?.EnableCache ?? true;
-
-                if (shouldCache)
-                {
-                    _cacheService.CacheRouteMatch(path, match);
-                }
+                match.SourceRoutes = GetSourceRoutes(routes);
+                _cacheService.CacheRouteMatch(path, match);
             }
 
             return match;
+        }
+
+        private static bool AllowsCaching(RouteMatch match)
+        {
+            // null means use the global settings
+            return match.Chain().All(level => level.Route.EnableCache != false);
+        }
+
+        private static bool ComesFrom(RouteMatch match, List<RouteConfig> routes)
+        {
+            return match.SourceRoutes != null && match.SourceRoutes.SequenceEqual(routes);
+        }
+
+        private RouteConfig[] GetSourceRoutes(List<RouteConfig> routes)
+        {
+            // All entries of an unchanged route table share one copy of it
+            RouteConfig[]? sourceRoutes = _sourceRoutes;
+            if (sourceRoutes == null || !sourceRoutes.SequenceEqual(routes))
+            {
+                sourceRoutes = [.. routes];
+                _sourceRoutes = sourceRoutes;
+            }
+
+            return sourceRoutes;
         }
     }
 }

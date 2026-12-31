@@ -163,5 +163,14 @@ namespace Blazouter.Models
         /// </code>
         /// </example>
         public string? RedirectPath { get; set; } = null;
+
+        /// <summary>
+        /// Gets the token that is cancelled when the user navigates elsewhere before this navigation has finished.
+        /// </summary>
+        /// <remarks>
+        /// Pass this token to asynchronous work such as API calls. The router ignores the result of a superseded
+        /// navigation in any case.
+        /// </remarks>
+        public CancellationToken CancellationToken { get; init; }
     }
 }

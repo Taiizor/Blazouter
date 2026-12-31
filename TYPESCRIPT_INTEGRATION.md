@@ -1354,7 +1354,7 @@ private async Task GoBack()
 
 ### From Old RouterNavigationService.GoBack()
 
-The old synchronous `GoBack()` method was a placeholder. Replace it with the new async version:
+The old synchronous `GoBack()` method was a placeholder and is now marked as obsolete. Replace it with the new async version:
 
 **Before:**
 ```csharp

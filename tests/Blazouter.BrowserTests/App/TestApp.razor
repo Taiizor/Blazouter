@@ -1,0 +1,21 @@
+@page "/{**path}"
+@inject NavigationManager NavigationManager
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <base href="@NavigationManager.BaseUri" />
+    <link rel="stylesheet" href="_content/Blazouter/blazouter.min.css" />
+    <HeadOutlet @rendermode="RenderMode.InteractiveServer" />
+</head>
+<body>
+    <Shell @rendermode="RenderMode.InteractiveServer" />
+    <script type="module" src="_content/Blazouter/js/index.js"></script>
+    <script src="_framework/blazor.web.js"></script>
+</body>
+</html>
+
+@code {
+    [Parameter] public string? Path { get; set; }
+}

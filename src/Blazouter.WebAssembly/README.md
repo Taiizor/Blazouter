@@ -313,9 +313,9 @@ private void NavigateToProduct(int productId)
     NavService.NavigateTo($"/products/{productId}");
 }
 
-private void GoBack()
+private async Task GoBackAsync()
 {
-    NavService.NavigateTo(-1); // Browser back
+    await NavService.GoBackAsync(); // Requires AddBlazouterInterop()
 }
 ```
 
@@ -382,11 +382,10 @@ Available transitions:
 
 ## Target Frameworks
 
-- .NET 6.0
-- .NET 7.0
 - .NET 8.0
 - .NET 9.0
 - .NET 10.0
+- .NET 11.0
 
 ## Browser Support
 

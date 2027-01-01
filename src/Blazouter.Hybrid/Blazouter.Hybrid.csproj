@@ -34,7 +34,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Condition="$(TargetFramework.StartsWith('net10'))" Include="Microsoft.Maui.Controls" Version="10.0.90" />
+        <PackageReference Condition="$(TargetFramework.StartsWith('net10'))" Include="Microsoft.Maui.Controls" Version="10.0.130" />
         <PackageReference Condition="$(TargetFramework.StartsWith('net11'))" Include="Microsoft.Maui.Controls" Version="11.0.20" />
     </ItemGroup>
 

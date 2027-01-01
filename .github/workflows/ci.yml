@@ -100,7 +100,7 @@ jobs:
 
     # Blazouter.Hybrid can only be packed here, so this is where all packages of a release come from
     - name: Upload the packages
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@v7
       with:
         name: packages
         if-no-files-found: error
